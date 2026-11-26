@@ -8,6 +8,7 @@ use App\Enums\DayOfWeek;
 use App\Enums\DocumentType;
 use App\Enums\EnrollmentStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Attendance;
 use App\Models\Branch;
 use App\Models\Career;
 use App\Models\Classroom;
@@ -15,6 +16,7 @@ use App\Models\Course;
 use App\Models\CourseSchedule;
 use App\Models\Enrollment;
 use App\Models\ScheduledCourse;
+use App\Models\Staff;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
@@ -57,13 +59,14 @@ class ScheduledCourseController extends Controller
 
         // Aulas de las sedes permitidas
         $classrooms = Classroom::query()
+            ->with('branch:id,name')
             ->whereIn('branch_id', $allowedBranchIds)
             ->orderBy('name')
             ->get()
             ->map(fn (Classroom $c) => [
                 'id' => $c->id,
                 'branch_id' => $c->branch_id,
-                'branch_name' => $c->branch?->name ?? '',
+                'branch_name' => $c->branch->name,
                 'name' => $c->name,
                 'capacity' => $c->capacity,
             ])->values()->all();
@@ -119,7 +122,6 @@ class ScheduledCourseController extends Controller
             ->withCount(['enrollments as active_enrollments_count' => function ($query) {
                 $query->whereIn('status', [
                     EnrollmentStatus::ACTIVO->value,
-                    EnrollmentStatus::CONVALIDADO->value,
                     EnrollmentStatus::PREINSCRITO->value,
                 ]);
             }])
@@ -189,6 +191,7 @@ class ScheduledCourseController extends Controller
             })
             ->with([
                 'student.user',
+                'module:id,name',
                 'scheduledCourse.course.module.careers',
                 'scheduledCourse.branch',
                 'scheduledCourse.schedules.classroom',
@@ -215,16 +218,20 @@ class ScheduledCourseController extends Controller
                 'classroom_name' => $classroom?->name ?? 'Aula 101',
                 'enrollment_date' => $enr->enrollment_date ? $enr->enrollment_date->format('Y-m-d') : Carbon::now('America/Lima')->toDateString(),
                 'status' => $enr->status->value,
-                'notes' => null,
+                'notes' => $enr->notes,
             ];
         })->values()->all();
 
-        // Lista completa de Alumnos con sus apoderados e historial de matrículas
+        // Alumnos filtrados por sede (personal de sede solo ve alumnos vinculados a su sede o recién creados sin matrícula)
+        $isBranchScoped = $staff && ! $staff->isAdmin() && $staff->branch_id !== null;
         $studentsQuery = Student::query()
             ->with([
                 'user',
                 'guardian',
-                'enrollments' => function ($q) {
+                'enrollments' => function ($q) use ($allowedBranchIds, $isBranchScoped) {
+                    if ($isBranchScoped) {
+                        $q->whereHas('scheduledCourse', fn ($sq) => $sq->whereIn('branch_id', $allowedBranchIds));
+                    }
                     $q->orderByDesc('enrollment_date')->orderByDesc('id');
                 },
                 'enrollments.scheduledCourse.course.module.careers',
@@ -232,6 +239,14 @@ class ScheduledCourseController extends Controller
                 'enrollments.scheduledCourse.schedules.classroom',
             ])
             ->orderByDesc('id');
+
+        if ($isBranchScoped) {
+            $studentsQuery->where(function ($q) use ($allowedBranchIds): void {
+                $q->whereHas('enrollments.scheduledCourse', fn ($sq) => $sq->whereIn('branch_id', $allowedBranchIds))
+                    ->orWhereHas('studentCareers', fn ($scq) => $scq->whereIn('branch_id', $allowedBranchIds))
+                    ->orWhere(fn ($noHist) => $noHist->whereDoesntHave('enrollments')->whereDoesntHave('studentCareers'));
+            });
+        }
 
         $students = $studentsQuery->get()->map(function (Student $student) {
             $u = $student->user;
@@ -315,9 +330,16 @@ class ScheduledCourseController extends Controller
 
     /**
      * Muestra la vista principal de Matrículas y Apertura de Cursos.
+     * Solo accesible para personal administrativo (staff).
      */
     public function index(Request $request): Response
     {
+        $staff = $request->user()?->staff;
+
+        if (! $staff) {
+            abort(403, 'Acceso denegado: no cuenta con perfil administrativo.');
+        }
+
         $data = self::getScheduledCourseData($request);
         $data['initialTab'] = $request->query('tab') === 'aperturas' ? 'aperturas' : 'inscripciones';
 
@@ -660,7 +682,10 @@ class ScheduledCourseController extends Controller
 
     /**
      * Registra la matrícula de un estudiante en un curso aperturado.
-     * Autorización: La Secretaría de Sede, Coordinador de Sede y Dirección General pueden matricular.
+     * Autorización jerárquica por sede y estado:
+     * - Secretaría (Nivel 2): preinscrito, activo
+     * - Coordinación (Nivel 3): + completado, convalidado, retirado
+     * - Admin General (Nivel 4): todos los estados (incluido anulado)
      */
     public function storeEnrollment(Request $request): RedirectResponse
     {
@@ -669,20 +694,14 @@ class ScheduledCourseController extends Controller
             abort(403, 'Acceso denegado: no cuenta con perfil administrativo.');
         }
 
-        $scheduledCourse = ScheduledCourse::with('course')->findOrFail((int) $request->input('scheduled_course_id'));
-
-        // REGLA: Secretaría, Coordinación o Admin pueden matricular en su sede
-        if (! $staff->isAdmin() && ! $staff->isCoordinador($scheduledCourse->branch_id) && ! $staff->isSecretaria($scheduledCourse->branch_id)) {
-            abort(403, 'No tiene autorización para registrar matrículas en esta sede.');
-        }
-
         $validated = $request->validate([
-            'scheduled_course_id' => ['required', 'integer', 'exists:scheduled_courses,id'],
+            'scheduled_course_id' => ['required', 'integer', Rule::exists('scheduled_courses', 'id')->whereNull('deleted_at')],
             'first_name' => ['nullable', 'string', 'max:255'],
             'paternal_surname' => ['nullable', 'string', 'max:255'],
             'maternal_surname' => ['nullable', 'string', 'max:255'],
             'student_full_name' => ['nullable', 'string', 'max:255'],
             'student_document' => ['required', 'string', 'max:20'],
+            'document_type' => ['nullable', Rule::enum(DocumentType::class)],
             'birth_date' => ['nullable', 'date'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -699,11 +718,34 @@ class ScheduledCourseController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        // Buscar estudiante por documento o crear uno nuevo
-        $cleanDocument = trim($validated['student_document']);
-        $userStudent = User::where('document', $cleanDocument)->first();
+        $scheduledCourse = ScheduledCourse::with(['course', 'schedules.classroom'])
+            ->findOrFail((int) $validated['scheduled_course_id']);
 
-        if (! $userStudent) {
+        $status = ! empty($validated['status'])
+            ? EnrollmentStatus::from($validated['status'])
+            : EnrollmentStatus::ACTIVO;
+
+        if (! $this->canAssignEnrollmentStatus($staff, $status, $scheduledCourse->branch_id)) {
+            abort(403, 'No tiene autorización para registrar matrículas con ese estado en esta sede.');
+        }
+
+        $cleanDocument = trim($validated['student_document']);
+        $hasGuardian = (bool) ($validated['has_guardian'] ?? false);
+        $guardianDoc = $hasGuardian && ! empty($validated['guardian_document'])
+            ? trim($validated['guardian_document'])
+            : null;
+
+        if ($guardianDoc !== null && $guardianDoc === $cleanDocument) {
+            return back()->withErrors(['guardian_document' => 'El estudiante no puede ser su propio apoderado.']);
+        }
+
+        // Prevalidar datos del alumno nuevo antes de abrir transacción
+        $existingUser = User::where('document', $cleanDocument)->first();
+        $newFirstName = '';
+        $newPaternal = '';
+        $newMaternal = '';
+
+        if (! $existingUser) {
             $firstName = trim((string) ($validated['first_name'] ?? ''));
             $paternal = trim((string) ($validated['paternal_surname'] ?? ''));
             $maternal = trim((string) ($validated['maternal_surname'] ?? ''));
@@ -715,6 +757,9 @@ class ScheduledCourseController extends Controller
                         'paternal_surname' => $paternal === '' ? 'El apellido paterno es obligatorio.' : null,
                     ]));
                 }
+                $newFirstName = $firstName;
+                $newPaternal = $paternal;
+                $newMaternal = $maternal;
             } else {
                 $fullName = trim((string) ($validated['student_full_name'] ?? ''));
                 if ($fullName === '') {
@@ -730,119 +775,159 @@ class ScheduledCourseController extends Controller
                     ]);
                 }
 
-                $firstName = $parsed['first_name'];
-                $paternal = $parsed['paternal_surname'];
-                $maternal = $parsed['maternal_surname'] ?? '';
-            }
-
-            $userStudent = User::create([
-                'first_name' => $firstName,
-                'paternal_surname' => $paternal,
-                'maternal_surname' => $maternal !== '' ? $maternal : null,
-                'document' => $cleanDocument,
-                'document_type' => DocumentType::DNI,
-                'birth_date' => ! empty($validated['birth_date']) ? $validated['birth_date'] : null,
-                'phone' => ! empty($validated['phone']) ? trim($validated['phone']) : null,
-                'email' => ! empty($validated['email']) ? trim($validated['email']) : null,
-                'username' => 'est_'.strtolower($cleanDocument),
-                'password' => bcrypt($cleanDocument),
-            ]);
-        } else {
-            $updateData = [];
-            if (! empty($validated['birth_date'])) {
-                $updateData['birth_date'] = $validated['birth_date'];
-            }
-            if (! empty($validated['phone'])) {
-                $updateData['phone'] = trim($validated['phone']);
-            }
-            if (! empty($validated['email'])) {
-                $updateData['email'] = trim($validated['email']);
-            }
-            if (! empty($updateData)) {
-                $userStudent->update($updateData);
+                $newFirstName = $parsed['first_name'];
+                $newPaternal = $parsed['paternal_surname'];
+                $newMaternal = $parsed['maternal_surname'] ?? '';
             }
         }
 
-        $student = Student::firstOrCreate([
-            'user_id' => $userStudent->id,
-        ]);
+        // Verificar si el estudiante ya tiene una matrícula (activa o retirada/anulada) en esta apertura
+        $existingEnrollment = null;
+        if ($existingUser?->student) {
+            $existingEnrollment = Enrollment::where('student_id', $existingUser->student->id)
+                ->where('scheduled_course_id', $scheduledCourse->id)
+                ->first();
 
-        // Registrar o actualizar apoderado si se indicó
-        $hasGuardian = (bool) ($validated['has_guardian'] ?? false);
-        if ($hasGuardian && ! empty($validated['guardian_document'])) {
-            $guardianDoc = trim($validated['guardian_document']);
-            if ($guardianDoc === $cleanDocument) {
-                return back()->withErrors(['guardian_document' => 'El estudiante no puede ser su propio apoderado.']);
+            if ($existingEnrollment && ! in_array($existingEnrollment->status, [EnrollmentStatus::RETIRADO, EnrollmentStatus::ANULADO], true)) {
+                return back()->withErrors([
+                    'student_document' => "El estudiante {$existingUser->full_name} ya está matriculado en este curso aperturado.",
+                ]);
             }
+        }
 
-            $guardianFirst = trim((string) ($validated['guardian_first_name'] ?? ''));
-            $guardianPat = trim((string) ($validated['guardian_paternal_surname'] ?? ''));
-            $guardianMat = trim((string) ($validated['guardian_maternal_surname'] ?? ''));
+        // Verificar aforo máximo del aula cuando el estado ocupa vacante física (activo o preinscrito)
+        if ($this->statusOccupiesSeat($status)) {
+            $classroom = $scheduledCourse->schedules->first()?->classroom;
+            if ($classroom !== null && $classroom->capacity !== null) {
+                $occupiedSeats = $scheduledCourse->enrollments()
+                    ->whereIn('status', [EnrollmentStatus::ACTIVO->value, EnrollmentStatus::PREINSCRITO->value])
+                    ->when($existingEnrollment !== null, fn ($q) => $q->where('id', '!=', $existingEnrollment->id))
+                    ->count();
 
-            if ($guardianFirst !== '' && $guardianPat !== '') {
-                $guardianUser = User::where('document', $guardianDoc)->first();
-                if ($guardianUser) {
-                    $guardianUser->update([
-                        'first_name' => $guardianFirst ?: $guardianUser->first_name,
-                        'paternal_surname' => $guardianPat ?: $guardianUser->paternal_surname,
-                        'maternal_surname' => $guardianMat ?: $guardianUser->maternal_surname,
-                        'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : $guardianUser->phone,
-                        'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : $guardianUser->email,
-                    ]);
-                } else {
-                    $guardianUser = User::create([
-                        'first_name' => $guardianFirst,
-                        'paternal_surname' => $guardianPat,
-                        'maternal_surname' => $guardianMat ?: null,
-                        'document' => $guardianDoc,
-                        'document_type' => DocumentType::DNI,
-                        'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : null,
-                        'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : null,
-                        'username' => 'apod_'.$guardianDoc,
-                        'password' => bcrypt($guardianDoc),
+                if ($occupiedSeats >= $classroom->capacity) {
+                    return back()->withErrors([
+                        'scheduled_course_id' => "El aula \"{$classroom->name}\" ha alcanzado su aforo máximo ({$classroom->capacity} vacantes).",
                     ]);
                 }
-
-                // Guardar al apoderado también como estudiante sin curso en la base de datos
-                Student::firstOrCreate([
-                    'user_id' => $guardianUser->id,
-                ]);
-
-                $student->update(['guardian_id' => $guardianUser->id]);
             }
-        }
-
-        // Evitar matrícula duplicada activa en la misma apertura
-        $alreadyEnrolled = Enrollment::where('student_id', $student->id)
-            ->where('scheduled_course_id', $scheduledCourse->id)
-            ->whereNotIn('status', [EnrollmentStatus::RETIRADO->value, EnrollmentStatus::ANULADO->value])
-            ->exists();
-
-        if ($alreadyEnrolled) {
-            return back()->withErrors([
-                'student_document' => "El estudiante {$userStudent->full_name} ya está matriculado en este curso aperturado.",
-            ]);
         }
 
         $enrollmentDate = ! empty($validated['enrollment_date'])
             ? $validated['enrollment_date']
             : Carbon::now('America/Lima')->toDateString();
 
-        $status = ! empty($validated['status'])
-            ? EnrollmentStatus::from($validated['status'])
-            : EnrollmentStatus::ACTIVO;
+        $documentType = ! empty($validated['document_type'])
+            ? DocumentType::from($validated['document_type'])
+            : DocumentType::DNI;
 
-        Enrollment::create([
-            'scheduled_course_id' => $scheduledCourse->id,
-            'student_id' => $student->id,
-            'guardian_id' => $student->guardian_id,
-            'module_id' => $scheduledCourse->course?->module_id,
-            'enrollment_date' => $enrollmentDate,
-            'status' => $status,
-            'notes' => $validated['notes'] ?? null,
-        ]);
+        $cleanNotes = ! empty($validated['notes']) ? trim($validated['notes']) : null;
 
-        return back()->with('success', "Estudiante {$userStudent->full_name} matriculado exitosamente.");
+        $studentFullName = DB::transaction(function () use (
+            $existingUser,
+            $cleanDocument,
+            $documentType,
+            $newFirstName,
+            $newPaternal,
+            $newMaternal,
+            $validated,
+            $guardianDoc,
+            $scheduledCourse,
+            $enrollmentDate,
+            $status,
+            $cleanNotes,
+        ): string {
+            if (! $existingUser) {
+                $userStudent = User::create([
+                    'first_name' => $newFirstName,
+                    'paternal_surname' => $newPaternal,
+                    'maternal_surname' => $newMaternal !== '' ? $newMaternal : null,
+                    'document' => $cleanDocument,
+                    'document_type' => $documentType,
+                    'birth_date' => ! empty($validated['birth_date']) ? $validated['birth_date'] : null,
+                    'phone' => ! empty($validated['phone']) ? trim($validated['phone']) : null,
+                    'email' => ! empty($validated['email']) ? trim($validated['email']) : null,
+                    'username' => 'est_'.strtolower($cleanDocument),
+                    'password' => bcrypt($cleanDocument),
+                ]);
+            } else {
+                $userStudent = $existingUser;
+                $updateData = [];
+                if (! empty($validated['birth_date'])) {
+                    $updateData['birth_date'] = $validated['birth_date'];
+                }
+                if (! empty($validated['phone'])) {
+                    $updateData['phone'] = trim($validated['phone']);
+                }
+                if (! empty($validated['email'])) {
+                    $updateData['email'] = trim($validated['email']);
+                }
+                if (! empty($updateData)) {
+                    $userStudent->update($updateData);
+                }
+            }
+
+            $student = Student::firstOrCreate([
+                'user_id' => $userStudent->id,
+            ]);
+
+            // Vincular apoderado sin sobreescribir usuarios existentes ni crear fila falsa en students
+            if ($guardianDoc !== null) {
+                $guardianUser = User::where('document', $guardianDoc)->first();
+
+                if (! $guardianUser) {
+                    $guardianFirst = trim((string) ($validated['guardian_first_name'] ?? ''));
+                    $guardianPat = trim((string) ($validated['guardian_paternal_surname'] ?? ''));
+                    $guardianMat = trim((string) ($validated['guardian_maternal_surname'] ?? ''));
+
+                    if ($guardianFirst !== '' && $guardianPat !== '') {
+                        $guardianUser = User::create([
+                            'first_name' => $guardianFirst,
+                            'paternal_surname' => $guardianPat,
+                            'maternal_surname' => $guardianMat !== '' ? $guardianMat : null,
+                            'document' => $guardianDoc,
+                            'document_type' => DocumentType::DNI,
+                            'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : null,
+                            'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : null,
+                            'username' => 'apod_'.strtolower($guardianDoc),
+                            'password' => bcrypt($guardianDoc),
+                        ]);
+                    }
+                }
+
+                if ($guardianUser) {
+                    $student->update(['guardian_id' => $guardianUser->id]);
+                }
+            }
+
+            $prevEnrollment = Enrollment::where('student_id', $student->id)
+                ->where('scheduled_course_id', $scheduledCourse->id)
+                ->first();
+
+            if ($prevEnrollment) {
+                // Re-matrícula limpia tras estado retirado/anulado (evita colisión con uq_enrollment_student_course)
+                $prevEnrollment->update([
+                    'guardian_id' => $student->guardian_id,
+                    'module_id' => $scheduledCourse->course->module_id,
+                    'enrollment_date' => $enrollmentDate,
+                    'status' => $status,
+                    'notes' => $cleanNotes,
+                ]);
+            } else {
+                Enrollment::create([
+                    'scheduled_course_id' => $scheduledCourse->id,
+                    'student_id' => $student->id,
+                    'guardian_id' => $student->guardian_id,
+                    'module_id' => $scheduledCourse->course->module_id,
+                    'enrollment_date' => $enrollmentDate,
+                    'status' => $status,
+                    'notes' => $cleanNotes,
+                ]);
+            }
+
+            return $userStudent->full_name;
+        });
+
+        return back()->with('success', "Estudiante {$studentFullName} matriculado exitosamente.");
     }
 
     /**
@@ -913,28 +998,39 @@ class ScheduledCourseController extends Controller
     }
 
     /**
-     * Retira / elimina una matrícula de un curso aperturado.
+     * Elimina (SoftDelete) una matrícula de un curso aperturado.
+     * Exclusivo de Dirección General / Administrador General (Nivel 4).
+     * Bloquea si el estudiante ya tiene asistencias registradas en esa apertura.
      */
     public function destroyEnrollment(Request $request, Enrollment $enrollment): RedirectResponse
     {
         $staff = $request->user()?->staff;
-        if (! $staff) {
-            abort(403, 'Acceso denegado: no cuenta con perfil administrativo.');
+        if (! $staff || ! $staff->isAdmin()) {
+            abort(403, 'Acceso denegado. Solo la Dirección General puede eliminar matrículas.');
         }
 
-        $branchId = $enrollment->scheduledCourse?->branch_id;
-        if (! $staff->isAdmin() && ! $staff->isCoordinador($branchId) && ! $staff->isSecretaria($branchId)) {
-            abort(403, 'No tiene autorización para retirar matrículas en esta sede.');
+        $hasAttendances = Attendance::query()
+            ->where('scheduled_course_id', $enrollment->scheduled_course_id)
+            ->where('student_id', $enrollment->student_id)
+            ->exists();
+
+        if ($hasAttendances) {
+            return back()->withErrors([
+                'error' => 'No es posible eliminar la matrícula porque el estudiante ya tiene asistencias registradas en este curso; cambie su estado a retirado o anulado.',
+            ]);
         }
 
-        $studentName = $enrollment->student?->user?->full_name ?? 'Estudiante';
+        $studentName = $enrollment->student->user?->full_name ?? 'Estudiante';
         $enrollment->delete();
 
-        return back()->with('success', "Matrícula de {$studentName} retirada correctamente.");
+        return back()->with('success', "Matrícula de {$studentName} eliminada correctamente.");
     }
 
     /**
-     * Actualiza el estado de una matrícula (activo, convalidado, completado, etc.).
+     * Actualiza el estado y observaciones de una matrícula siguiendo la jerarquía de cargos:
+     * - Secretaría (Nivel 2): solo preinscrito y activo (no puede modificar matrículas en estados superiores)
+     * - Coordinación (Nivel 3): preinscrito, activo, completado, convalidado, retirado (no anulado)
+     * - Admin General (Nivel 4): todos los estados (incluido anulado)
      */
     public function updateEnrollmentStatus(Request $request, Enrollment $enrollment): RedirectResponse
     {
@@ -943,21 +1039,94 @@ class ScheduledCourseController extends Controller
             abort(403, 'Acceso denegado: no cuenta con perfil administrativo.');
         }
 
-        $branchId = $enrollment->scheduledCourse?->branch_id;
-        if (! $staff->isAdmin() && ! $staff->isCoordinador($branchId) && ! $staff->isSecretaria($branchId)) {
-            abort(403, 'No tiene autorización para modificar matrículas en esta sede.');
-        }
+        $scheduledCourse = $enrollment->scheduledCourse()->withTrashed()->with('schedules.classroom')->first();
+        $branchId = $scheduledCourse?->branch_id;
 
         $validated = $request->validate([
             'status' => ['required', Rule::enum(EnrollmentStatus::class)],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $enrollment->update([
-            'status' => EnrollmentStatus::from($validated['status']),
-        ]);
+        $newStatus = EnrollmentStatus::from($validated['status']);
+        $currentStatus = $enrollment->status;
+
+        if (! $this->canAssignEnrollmentStatus($staff, $newStatus, $branchId)
+            || ! $this->canAssignEnrollmentStatus($staff, $currentStatus, $branchId)) {
+            abort(403, 'No tiene autorización para aplicar este cambio de estado de matrícula en esta sede.');
+        }
+
+        // Si pasa a ocupar vacante física, verificar aforo del aula
+        if (! $this->statusOccupiesSeat($currentStatus) && $this->statusOccupiesSeat($newStatus) && $scheduledCourse !== null) {
+            $classroom = $scheduledCourse->schedules->first()?->classroom;
+            if ($classroom !== null && $classroom->capacity !== null) {
+                $occupiedSeats = $scheduledCourse->enrollments()
+                    ->whereIn('status', [EnrollmentStatus::ACTIVO->value, EnrollmentStatus::PREINSCRITO->value])
+                    ->where('id', '!=', $enrollment->id)
+                    ->count();
+
+                if ($occupiedSeats >= $classroom->capacity) {
+                    return back()->withErrors([
+                        'status' => "El aula \"{$classroom->name}\" ha alcanzado su aforo máximo ({$classroom->capacity} vacantes).",
+                    ]);
+                }
+            }
+        }
+
+        $updateData = [
+            'status' => $newStatus,
+        ];
+
+        if ($request->has('notes')) {
+            $updateData['notes'] = ! empty($validated['notes']) ? trim($validated['notes']) : null;
+        }
+
+        $enrollment->update($updateData);
 
         return back()->with('success', 'Estado de matrícula actualizado.');
+    }
+
+    /**
+     * Evalúa si el personal staff puede operar un estado de matrícula en la sede indicada.
+     */
+    protected function canAssignEnrollmentStatus(Staff $staff, EnrollmentStatus $status, ?int $branchId): bool
+    {
+        if ($staff->isAdmin()) {
+            return true;
+        }
+
+        if ($branchId === null) {
+            return false;
+        }
+
+        if ($staff->isCoordinador($branchId)) {
+            return in_array($status, [
+                EnrollmentStatus::PREINSCRITO,
+                EnrollmentStatus::ACTIVO,
+                EnrollmentStatus::COMPLETADO,
+                EnrollmentStatus::CONVALIDADO,
+                EnrollmentStatus::RETIRADO,
+            ], true);
+        }
+
+        if ($staff->isSecretaria($branchId)) {
+            return in_array($status, [
+                EnrollmentStatus::PREINSCRITO,
+                EnrollmentStatus::ACTIVO,
+            ], true);
+        }
+
+        return false;
+    }
+
+    /**
+     * Determina si un estado de matrícula ocupa un asiento físico en el aula.
+     */
+    protected function statusOccupiesSeat(EnrollmentStatus $status): bool
+    {
+        return in_array($status, [
+            EnrollmentStatus::ACTIVO,
+            EnrollmentStatus::PREINSCRITO,
+        ], true);
     }
 
     /**

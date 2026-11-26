@@ -1715,7 +1715,7 @@
       </div>
 
       <!-- GET /admin/matriculas & GET /admin/alumnos -->
-      <div class="variant v-crit" data-status="crit" data-method="GET">
+      <div class="variant v-ok" data-status="ok" data-method="GET">
         <div class="v-top">
           <div class="v-route">
             <span class="m-badge m-get">GET</span>
@@ -1724,21 +1724,19 @@
             <span class="v-action">ScheduledCourseController@index</span>
           </div>
           <div class="v-badges">
-            <span class="badge b-crit">Sin check isStaff()</span>
-            <span class="badge b-crit">Fuga PII multi-sede</span>
-            <span class="badge b-warn">N+1 Query &bull; Sin paginación</span>
+            <span class="badge b-ok">Auth: Staff (403 no-staff)</span>
+            <span class="badge b-ok">Filtrado por Sede + Notes Reales</span>
           </div>
         </div>
         <div class="v-route" style="margin-top:6px;">
           <span class="m-badge m-get">GET</span>
           <span class="v-uri">/admin/alumnos</span>
           <span class="v-name">admin.alumnos</span>
-          <span class="v-action">Alias idéntico a ScheduledCourseController@index (no usado por el Sidebar)</span>
+          <span class="v-action">Alias idéntico a ScheduledCourseController@index</span>
         </div>
-        <p class="v-desc">Renderiza <code>Admin/Matriculas.vue</code>. Acepta query param <code>?tab=aperturas</code> para abrir directamente la vista de Apertura de Cursos.</p>
+        <p class="v-desc">Renderiza <code>Admin/Matriculas.vue</code>. Acepta query param <code>?tab=aperturas</code>. Filtra <code>branches</code>, <code>classrooms</code>, <code>scheduledCourses</code>, <code>enrollments</code> y <code>students</code> según la sede del personal staff.</p>
         <div class="perm-box">
-          <div class="perm-item"><div class="p-lbl">Middleware Real</div><div class="p-val"><span class="hl-red">Solo <code>auth</code></span></div></div>
-          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-red">Ninguna — Alumnos/Docentes entran y <code>students</code> nunca se filtra por sede!</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Requiere <code>$staff</code> (HTTP 403 a no-staff); personal de sede solo ve alumnos/matrículas de su sede</span></div></div>
           <div class="perm-item"><div class="p-lbl">Query Params</div><div class="p-val"><code>tab</code> (opcional: <code>'aperturas'</code> | <code>'inscripciones'</code>)</div></div>
         </div>
         <details>
@@ -1747,25 +1745,25 @@
             <div class="io-col"><h4>Props devueltas a Admin/Matriculas.vue</h4><pre>{
   "initialTab": "inscripciones", // o "aperturas"
   "branches": [...],
-  "classrooms": [...], // ⚠️ N+1 en $c->branch->name (falta with('branch'))
+  "classrooms": [...], // eager-loaded con branch
   "careers": [{ "id", "name", "description" }],
   "coursesList": [{ "id", "name", "duration_in_weeks", "career_id", "career_name", "module_id", "module_name", "is_workshop" }],
   "teachers": [{ "id", "full_name", "specialty" }],
   "scheduledCourses": [{ "id", "course_id", "course_name", "branch_id", "classroom_id", "teacher_id", "start_date", "end_date", "day_of_week", "days", "start_time", "end_time", "time_range", "capacity", "enrolled_count", "status" }],
-  "enrollments": [{ "id", "scheduled_course_id", "student_full_name", "student_document", ..., "status", "notes": null }], // ⚠️ notes siempre null
+  "enrollments": [{ "id", "scheduled_course_id", "student_full_name", "student_document", ..., "status", "notes" }],
   "students": [{
     "id", "user_id", "document", "document_type", "first_name", "paternal_surname", "maternal_surname",
     "full_name", "birth_date", "phone", "email",
     "guardian": { "id", "document", "first_name", "paternal_surname", "maternal_surname", "full_name", "phone", "email" } | null,
     "enrollments": [...]
-  }] // ⚠️ SIN FILTRO POR SEDE NI PAGINACIÓN!
+  }]
 }</pre></div>
           </div>
         </details>
       </div>
 
       <!-- POST /admin/matriculas -->
-      <div class="variant v-crit" data-status="crit" data-method="POST">
+      <div class="variant v-ok" data-status="ok" data-method="POST">
         <div class="v-top">
           <div class="v-route">
             <span class="m-badge m-post">POST</span>
@@ -1774,41 +1772,40 @@
             <span class="v-action">ScheduledCourseController@storeEnrollment</span>
           </div>
           <div class="v-badges">
-            <span class="badge b-bug">Pierde notes (sin col BD)</span>
-            <span class="badge b-bug">Error 500 re-matrícula</span>
-            <span class="badge b-bug">Sin check aforo</span>
-            <span class="badge b-crit">Secuestro vía guardian_document</span>
+            <span class="badge b-ok">DB::transaction + Aforo + Re-matrícula</span>
+            <span class="badge b-ok">Columna notes + Apoderado Seguro</span>
+            <span class="badge b-ok">Jerarquía de Estados por Cargo</span>
           </div>
         </div>
-        <p class="v-desc">Matricula un estudiante existente o nuevo (creando <code>User</code>, <code>Student</code> y opcionalmente <code>guardian</code>) en un <code>ScheduledCourse</code>.</p>
+        <p class="v-desc">Matricula un estudiante existente o nuevo en un <code>ScheduledCourse</code> dentro de <code>DB::transaction()</code>. Valida aforo del aula, reactiva matrículas <code>retirado/anulado</code> sin colisión SQL, guarda <code>notes</code> y vincula apoderado solo en <code>users</code> sin sobreescribir usuarios existentes.</p>
         <div class="perm-box">
-          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><code>isAdmin()</code>, <code>isCoordinador($branchId)</code>, <code>isSecretaria($branchId)</code></div></div>
-          <div class="perm-item"><div class="p-lbl">Permiso Esperado</div><div class="p-val">Nivel 2–4 para matrícula regular; <span class="hl-orange">Nivel 3+ para <code>status=convalidado</code></span></div></div>
-          <div class="perm-item"><div class="p-lbl">Riesgo Transacción</div><div class="p-val"><span class="hl-red">Sin <code>DB::transaction</code> — deja usuarios huérfanos si falla</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Secre (sede): <code>preinscrito/activo</code> | Coord (sede): +<code>completado/convalidado/retirado</code> | Admin: todos</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Integridad</div><div class="p-val">Valida antes de buscar apertura, controla <code>classroom.capacity</code>, acepta <code>document_type</code> y persiste <code>notes</code></div></div>
         </div>
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>Parámetro</th><th>Ubicación</th><th>Tipo</th><th>Requerido</th><th>Reglas &amp; Hallazgos</th></tr></thead>
+            <thead><tr><th>Parámetro</th><th>Ubicación</th><th>Tipo</th><th>Requerido</th><th>Reglas &amp; Notas</th></tr></thead>
             <tbody>
-              <tr class="row-orange"><td><code>scheduled_course_id</code></td><td>Body</td><td>int</td><td><strong>Sí</strong></td><td><code>findOrFail()</code> corre ANTES de <code>validate()</code> → devuelve <strong>404</strong> en vez de <strong>422</strong>!</td></tr>
-              <tr class="row-orange"><td><code>student_document</code></td><td>Body</td><td>string</td><td><strong>Sí</strong></td><td><code>required|string|max:20</code> — Sin regex DNI; siempre fuerza <code>DocumentType::DNI</code>.</td></tr>
-              <tr><td><code>first_name</code>, <code>paternal_surname</code>, <code>maternal_surname</code></td><td>Body</td><td>string</td><td>Si alumno nuevo</td><td><code>nullable|string|max:255</code> (o alternativo <code>student_full_name</code> parseado)</td></tr>
-              <tr><td><code>birth_date</code>, <code>phone</code>, <code>email</code></td><td>Body</td><td>date/string</td><td>No</td><td><span class="hl-orange">Faltan estos campos en el Asistente de Matrícula de <code>MatriculasView.vue</code></span> (solo presentes en modal de <code>AperturasView.vue</code>).</td></tr>
-              <tr class="row-red"><td><code>has_guardian</code> + <code>guardian_*</code> (6 campos)</td><td>Body</td><td>bool/string</td><td>No</td><td><span class="hl-red">CRÍTICO:</span> Si <code>guardian_document</code> ya existe en <code>users</code>, <strong>sobreescribe nombre/teléfono/email de ese usuario</strong> y lo registra como <code>Student</code>!</td></tr>
+              <tr><td><code>scheduled_course_id</code></td><td>Body</td><td>int</td><td><strong>Sí</strong></td><td><code>required|integer</code> + apertura activa (<code>whereNull('deleted_at')</code>); valida aforo del aula</td></tr>
+              <tr><td><code>student_document</code></td><td>Body</td><td>string</td><td><strong>Sí</strong></td><td><code>required|string|max:20</code></td></tr>
+              <tr><td><code>document_type</code></td><td>Body</td><td>enum</td><td>No</td><td><code>DocumentType</code> (<code>dni|ce|pasaporte|ruc</code>, default: <code>dni</code>)</td></tr>
+              <tr><td><code>first_name</code>, <code>paternal_surname</code>, <code>maternal_surname</code></td><td>Body</td><td>string</td><td>Si alumno nuevo</td><td><code>nullable|string|max:255</code> (o alternativo <code>student_full_name</code>)</td></tr>
+              <tr><td><code>birth_date</code>, <code>phone</code>, <code>email</code></td><td>Body</td><td>date/string</td><td>No</td><td>Datos de contacto opcionales</td></tr>
+              <tr><td><code>has_guardian</code> + <code>guardian_*</code> (6 campos)</td><td>Body</td><td>bool/string</td><td>No</td><td>Vincula apoderado en <code>users</code> sin sobreescribir usuarios existentes ni crear registro falso en <code>students</code></td></tr>
               <tr><td><code>enrollment_date</code></td><td>Body</td><td>date</td><td>No</td><td><code>nullable|date</code> (por defecto hoy Lima)</td></tr>
-              <tr class="row-orange"><td><code>status</code></td><td>Body</td><td>enum</td><td>No</td><td><code>EnrollmentStatus</code> (por defecto <code>activo</code>). Secretaría puede insertar <code>convalidado</code>.</td></tr>
-              <tr class="row-red"><td><code>notes</code></td><td>Body</td><td>string</td><td>No</td><td><span class="hl-red">DATO DESCARTADO:</span> Validado (<code>max:1000</code>), pero <strong>la tabla <code>enrollments</code> NO tiene columna <code>notes</code></strong>!</td></tr>
-              <tr class="row-blue"><td><code>student_career_id</code></td><td><span class="hl-blue">FALTANTE</span></td><td>int</td><td>—</td><td>Existe FK en <code>enrollments</code>, pero jamás se recibe ni se vincula a <code>student_careers</code>.</td></tr>
-              <tr class="row-blue"><td><code>document_type</code></td><td><span class="hl-blue">FALTANTE</span></td><td>enum</td><td>—</td><td>Existe <code>DocumentType</code> (dni/ce/pasaporte/ruc), pero el endpoint siempre hardcodea <code>DNI</code>.</td></tr>
+              <tr><td><code>status</code></td><td>Body</td><td>enum</td><td>No</td><td><code>EnrollmentStatus</code> (default: <code>activo</code>; restringido según jerarquía del cargo)</td></tr>
+              <tr><td><code>notes</code></td><td>Body</td><td>string</td><td>No</td><td><code>nullable|string|max:1000</code> — persistido en <code>enrollments.notes</code></td></tr>
+              <tr class="row-blue"><td><code>student_career_id</code></td><td><span class="hl-blue">PENDIENTE</span></td><td>int</td><td>—</td><td>Se mantiene <code>null</code> hasta crear el módulo dedicado <code>/admin/student-careers</code>.</td></tr>
             </tbody>
           </table>
         </div>
         <details>
           <summary>Estructura de Datos (Request &amp; Response)</summary>
           <div class="io-grid">
-            <div class="io-col"><h4>Request Body Completo (AperturasView / MatriculasView)</h4><pre>{
+            <div class="io-col"><h4>Request Body</h4><pre>{
   "scheduled_course_id": 1,
   "student_document": "74819203",
+  "document_type": "dni",
   "first_name": "Carlos Raúl",
   "paternal_surname": "Gómez",
   "maternal_surname": "Morales",
@@ -1824,17 +1821,16 @@
   "guardian_email": "maria@ejemplo.com",
   "enrollment_date": "2026-11-24",
   "status": "activo",
-  "notes": "Se descarta silenciosamente ❌"
+  "notes": "Matrícula regular"
 }</pre></div>
             <div class="io-col"><h4>Response</h4><pre>// Éxito: HTTP 302 Redirect Back + flash success
-// Si alumno estaba 'retirado' o 'anulado' en mismo curso:
-// ❌ HTTP 500 SQLSTATE[23505] uq_enrollment_student_course!</pre></div>
+// Aforo lleno: errors.scheduled_course_id | Cargo insuficiente: HTTP 403</pre></div>
           </div>
         </details>
       </div>
 
       <!-- PUT /admin/matriculas/{enrollment}/status -->
-      <div class="variant v-crit" data-status="crit" data-method="PUT">
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
         <div class="v-top">
           <div class="v-route">
             <span class="m-badge m-put">PUT</span>
@@ -1843,41 +1839,19 @@
             <span class="v-action">ScheduledCourseController@updateEnrollmentStatus</span>
           </div>
           <div class="v-badges">
-            <span class="badge b-bug">notes NO SE GUARDA</span>
-            <span class="badge b-crit">Bug $branchId null</span>
-            <span class="badge b-warn">Secre puede convalidar/anular</span>
+            <span class="badge b-ok">Jerarquía Secre / Coord / Admin</span>
+            <span class="badge b-ok">Persiste notes + Check Aforo</span>
           </div>
         </div>
-        <p class="v-desc">Cambia el estado de una matrícula (<code>preinscrito</code>, <code>activo</code>, <code>completado</code>, <code>convalidado</code>, <code>retirado</code>, <code>anulado</code>).</p>
+        <p class="v-desc">Cambia el estado y observaciones (<code>notes</code>) de una matrícula respetando la jerarquía de cargos y validando aforo si vuelve a ocupar vacante física.</p>
         <div class="perm-box">
-          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><code>isAdmin()</code>, <code>isCoordinador($branchId)</code>, <code>isSecretaria($branchId)</code> (<span class="hl-red">bypass si <code>$branchId === null</code></span>)</div></div>
-          <div class="perm-item"><div class="p-lbl">Permiso Esperado (Doc)</div><div class="p-val">Nivel 3+ para <code>convalidado/retirado</code>; Nivel 4 para <code>anulado</code></div></div>
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Secre (sede): <code>preinscrito/activo</code> | Coord (sede): +<code>completado/convalidado/retirado</code> | Admin: +<code>anulado</code> (resuelve sede con <code>withTrashed()</code>)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Parámetros</div><div class="p-val">Path <code>{enrollment}</code> (<code>whereNumber</code>) + Body <code>status</code> (req) + <code>notes</code> (opc, persistido)</div></div>
         </div>
-        <div class="tbl-wrap">
-          <table>
-            <thead><tr><th>Parámetro</th><th>Ubicación</th><th>Tipo</th><th>Requerido</th><th>Reglas &amp; Notas</th></tr></thead>
-            <tbody>
-              <tr><td><code>enrollment</code></td><td>Path</td><td>int (ID)</td><td><strong>Sí</strong></td><td>Route Model Binding <code>Enrollment</code></td></tr>
-              <tr><td><code>status</code></td><td>Body</td><td>enum</td><td><strong>Sí</strong></td><td><code>required|Rule::enum(EnrollmentStatus::class)</code></td></tr>
-              <tr class="row-red"><td><code>notes</code></td><td>Body</td><td>string</td><td>No</td><td><span class="hl-red">VALIDADO PERO IGNORADO:</span> Línea 801 solo actualiza <code>status</code>; la columna <code>notes</code> no existe en BD!</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <details>
-          <summary>Estructura de Datos (Request &amp; Response)</summary>
-          <div class="io-grid">
-            <div class="io-col"><h4>Request Body</h4><pre>{
-  "status": "convalidado",
-  "notes": "Aprobado por Resolución N° 1024" // ❌ NO SE PERSISTE!
-}</pre></div>
-            <div class="io-col"><h4>Response</h4><pre>// HTTP 302 Redirect Back + flash "Estado de matrícula actualizado."
-// ⚠️ 0 tests cubren este endpoint!</pre></div>
-          </div>
-        </details>
       </div>
 
       <!-- DELETE /admin/matriculas/{enrollment} -->
-      <div class="variant v-warn" data-status="warn" data-method="DELETE">
+      <div class="variant v-ok" data-status="ok" data-method="DELETE">
         <div class="v-top">
           <div class="v-route">
             <span class="m-badge m-delete">DELETE</span>
@@ -1886,15 +1860,14 @@
             <span class="v-action">ScheduledCourseController@destroyEnrollment</span>
           </div>
           <div class="v-badges">
-            <span class="badge b-crit">Bug $branchId null</span>
-            <span class="badge b-warn">Secre puede eliminar</span>
+            <span class="badge b-ok">Auth: Solo Admin General (Nivel 4)</span>
+            <span class="badge b-ok">Bloquea si existen Asistencias</span>
           </div>
         </div>
-        <p class="v-desc">Eliminación lógica (SoftDelete) de una matrícula.</p>
+        <p class="v-desc">Eliminación lógica (SoftDelete) de una matrícula. Exclusivo de Dirección General y bloqueado si el alumno ya tiene asistencias registradas en esa apertura.</p>
         <div class="perm-box">
-          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><code>isAdmin()</code>, <code>isCoordinador($branchId)</code>, <code>isSecretaria($branchId)</code></div></div>
-          <div class="perm-item"><div class="p-lbl">Permiso Esperado (Doc)</div><div class="p-val"><span class="hl-orange">Nivel 4 (Dirección)</span> para anulación definitiva; Secretaría no debería borrar historial.</div></div>
-          <div class="perm-item"><div class="p-lbl">Riesgo Integridad</div><div class="p-val">No verifica si existen <code>attendances</code> vinculadas al alumno en ese curso.</div></div>
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Solo <code>$staff-&gt;isAdmin()</code> (HTTP 403 a Coord/Secre/No-staff)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Validación Integridad</div><div class="p-val">Bloquea con <code>errors.error</code> si existen registros en <code>attendances</code> para ese alumno y apertura</div></div>
         </div>
       </div>
 
@@ -2337,9 +2310,9 @@
             <td>Cubre restricción exclusiva Admin, auto-desvinculación al cambiar módulo o marcar taller y bloqueo durante aperturas vigentes o matrículas en curso.</td>
           </tr>
           <tr>
-            <td><code>ScheduledCourseTest.php</code> (26 tests)</td>
-            <td><code>GET /admin</code>, <code>GET /matriculas</code>, <code>GET /alumnos</code>, <code>POST/PUT/DELETE /cursos-aperturados</code>, <code>POST/DELETE /matriculas</code>, <code>POST/PUT /alumnos</code>, <code>GET /buscar-dni</code></td>
-            <td>Cubre multi-día, aula ∈ sede, formato de hora, choques de aula/docente, protección de matrícula/aforo al editar y bloqueo por asistencias al borrar. Pendiente para fase Matrículas/Alumnos: <code>PUT /admin/matriculas/{id}/status</code>, <code>notes</code>, re-matrícula tras <code>retirado/anulado</code>, aforo en matrícula, transacción en <code>storeStudent</code> y seguridad de <code>buscar-dni</code>.</td>
+            <td><code>ScheduledCourseTest.php</code> (31 tests)</td>
+            <td><code>GET /admin</code>, <code>GET /matriculas</code>, <code>GET /alumnos</code>, <code>POST/PUT/DELETE /cursos-aperturados</code>, <code>POST/PUT/DELETE /matriculas</code>, <code>POST/PUT /alumnos</code>, <code>GET /buscar-dni</code></td>
+            <td>Cubre aperturas multi-día/choques, aislamiento de alumnos por sede, persistencia de <code>notes</code>, aforo, re-matrícula limpia, protección de apoderado, jerarquía de estados y bloqueo por asistencias. Pendiente para fase Alumnos/Buscar-DNI: transacción en <code>storeStudent/updateStudent</code>, seguridad y no-mutación en <code>buscar-dni</code>.</td>
           </tr>
           <tr class="row-purple">
             <td><strong>Asistencias</strong><br/><em>(Sin archivo de test)</em></td>

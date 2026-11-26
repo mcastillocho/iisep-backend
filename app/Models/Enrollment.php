@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $guardian_id
  * @property Carbon $enrollment_date
  * @property EnrollmentStatus $status
+ * @property string|null $notes
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -43,6 +44,7 @@ class Enrollment extends Model
         'guardian_id',
         'enrollment_date',
         'status',
+        'notes',
     ];
 
     /**

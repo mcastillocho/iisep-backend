@@ -24,6 +24,7 @@ return new class extends Migration
             $table->foreignId('guardian_id')->nullable()->index()->constrained('users');
             $table->date('enrollment_date')->useCurrent();
             $table->pgEnum('status', 'enum_enrollment_status', array_column(EnrollmentStatus::cases(), 'value'))->default('preinscrito');
+            $table->text('notes')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });

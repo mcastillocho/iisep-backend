@@ -354,9 +354,11 @@ test('matriculas page includes careers list for enrollment flow', function () {
     );
 });
 
-test('staff can withdraw student enrollment from scheduled course', function () {
+test('only admin general can delete enrollment while coord and secre receive 403', function () {
     $branch = Branch::create(['name' => 'Sede Central', 'code' => 'CEN']);
+    $admin = createStaffUser('admin_del_enr', 'admin', null);
     $coord = createStaffUser('coord_withdraw', 'coord', $branch->id);
+    $secre = createStaffUser('secre_withdraw', 'secre', $branch->id);
     $course = Course::create(['name' => 'Curso Baja', 'duration_in_weeks' => 2, 'is_workshop' => true]);
 
     $sc = ScheduledCourse::create([
@@ -383,8 +385,10 @@ test('staff can withdraw student enrollment from scheduled course', function () 
         'status' => EnrollmentStatus::ACTIVO,
     ]);
 
-    $response = $this->actingAs($coord)->delete(route('admin.enrollments.destroy', $enrollment));
+    $this->actingAs($secre)->delete(route('admin.enrollments.destroy', $enrollment))->assertForbidden();
+    $this->actingAs($coord)->delete(route('admin.enrollments.destroy', $enrollment))->assertForbidden();
 
+    $response = $this->actingAs($admin)->delete(route('admin.enrollments.destroy', $enrollment));
     $response->assertSessionHasNoErrors();
     $this->assertSoftDeleted('enrollments', ['id' => $enrollment->id]);
 });
@@ -903,4 +907,228 @@ test('cannot delete scheduled course if it has attendance records', function () 
     $this->actingAs($admin)->delete(route('admin.scheduled-courses.destroy', $sc))
         ->assertSessionHasErrors('error');
     $this->assertDatabaseHas('scheduled_courses', ['id' => $sc->id, 'deleted_at' => null]);
+});
+
+test('non-staff cannot access matriculas and branch staff only sees students of their branch', function () {
+    $branch1 = Branch::create(['name' => 'Sede Comas', 'code' => 'COM']);
+    $branch2 = Branch::create(['name' => 'Sede Puente Piedra', 'code' => 'PUP']);
+    $secre1 = createStaffUser('secre_b1_scope', 'secre', $branch1->id);
+    $course = Course::create(['name' => 'Ofimática', 'duration_in_weeks' => 4, 'is_workshop' => false]);
+
+    $sc1 = ScheduledCourse::create(['branch_id' => $branch1->id, 'course_id' => $course->id, 'start_date' => '2026-11-01', 'end_date' => '2026-11-29']);
+    $sc2 = ScheduledCourse::create(['branch_id' => $branch2->id, 'course_id' => $course->id, 'start_date' => '2026-11-01', 'end_date' => '2026-11-29']);
+
+    $u1 = User::create(['first_name' => 'Alumno', 'paternal_surname' => 'Comas', 'document' => '77111111', 'document_type' => DocumentType::DNI, 'username' => 'alu_comas', 'password' => bcrypt('password')]);
+    $u2 = User::create(['first_name' => 'Alumno', 'paternal_surname' => 'Puente', 'document' => '77222222', 'document_type' => DocumentType::DNI, 'username' => 'alu_puente', 'password' => bcrypt('password')]);
+    $st1 = Student::create(['user_id' => $u1->id]);
+    $st2 = Student::create(['user_id' => $u2->id]);
+
+    Enrollment::create(['scheduled_course_id' => $sc1->id, 'student_id' => $st1->id, 'enrollment_date' => '2026-11-01', 'status' => EnrollmentStatus::ACTIVO]);
+    Enrollment::create(['scheduled_course_id' => $sc2->id, 'student_id' => $st2->id, 'enrollment_date' => '2026-11-01', 'status' => EnrollmentStatus::ACTIVO]);
+
+    // Non-staff receives 403
+    $this->actingAs($u1)->get(route('admin.matriculas'))->assertForbidden();
+    $this->actingAs($u1)->get(route('admin.alumnos'))->assertForbidden();
+
+    // Branch 1 staff only sees st1, not st2
+    $this->actingAs($secre1)->get(route('admin.matriculas'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('students', 1)
+            ->where('students.0.document', '77111111')
+            ->has('enrollments', 1)
+        );
+});
+
+test('enrollment persists notes, enforces classroom capacity, and allows clean re-enrollment after retirado or anulado', function () {
+    $branch = Branch::create(['name' => 'Sede Comas', 'code' => 'COM']);
+    $admin = createStaffUser('admin_enr_full', 'admin', null);
+    $course = Course::create(['name' => 'Pastelería', 'duration_in_weeks' => 4, 'is_workshop' => true]);
+    $room = Classroom::create(['name' => 'Taller Cocina', 'branch_id' => $branch->id, 'capacity' => 1]);
+    $sc = ScheduledCourse::create(['branch_id' => $branch->id, 'course_id' => $course->id, 'start_date' => '2026-11-01', 'end_date' => '2026-11-29']);
+    CourseSchedule::create([
+        'scheduled_course_id' => $sc->id,
+        'classroom_id' => $room->id,
+        'day_of_week' => DayOfWeek::SABADO,
+        'start_time' => '09:00:00',
+        'end_time' => '12:00:00',
+    ]);
+
+    // Missing scheduled_course_id returns validation error, not 404
+    $this->actingAs($admin)->post(route('admin.enrollments.store'), [
+        'scheduled_course_id' => 999999,
+        'student_document' => '78000001',
+        'student_full_name' => 'Juan Perez',
+    ])->assertSessionHasErrors('scheduled_course_id');
+
+    // First student enrolls with notes and CE document_type
+    $this->actingAs($admin)->post(route('admin.enrollments.store'), [
+        'scheduled_course_id' => $sc->id,
+        'student_document' => '001234567',
+        'document_type' => DocumentType::CE->value,
+        'first_name' => 'Juan',
+        'paternal_surname' => 'Perez',
+        'status' => EnrollmentStatus::ACTIVO->value,
+        'notes' => 'Beca parcial aprobada',
+    ])->assertSessionHasNoErrors();
+
+    $enrollment = Enrollment::where('scheduled_course_id', $sc->id)->firstOrFail();
+    expect($enrollment->notes)->toBe('Beca parcial aprobada');
+    expect($enrollment->student->user->document_type)->toBe(DocumentType::CE);
+
+    // Second student blocked by classroom capacity (1/1 full)
+    $this->actingAs($admin)->post(route('admin.enrollments.store'), [
+        'scheduled_course_id' => $sc->id,
+        'student_document' => '78000002',
+        'first_name' => 'Maria',
+        'paternal_surname' => 'Lopez',
+        'status' => EnrollmentStatus::ACTIVO->value,
+    ])->assertSessionHasErrors('scheduled_course_id');
+
+    // Mark first student retirado with updated notes
+    $this->actingAs($admin)->put(route('admin.enrollments.status', $enrollment), [
+        'status' => EnrollmentStatus::RETIRADO->value,
+        'notes' => 'Retiro por viaje',
+    ])->assertSessionHasNoErrors();
+    expect($enrollment->fresh()->status)->toBe(EnrollmentStatus::RETIRADO);
+    expect($enrollment->fresh()->notes)->toBe('Retiro por viaje');
+
+    // Re-enrolling the same withdrawn student succeeds cleanly without SQL 500
+    $this->actingAs($admin)->post(route('admin.enrollments.store'), [
+        'scheduled_course_id' => $sc->id,
+        'student_document' => '001234567',
+        'status' => EnrollmentStatus::ACTIVO->value,
+        'notes' => 'Reingreso autorizado',
+    ])->assertSessionHasNoErrors();
+    expect($enrollment->fresh()->status)->toBe(EnrollmentStatus::ACTIVO);
+    expect($enrollment->fresh()->notes)->toBe('Reingreso autorizado');
+});
+
+test('enrollment guardian does not overwrite existing user data and does not create fake student row', function () {
+    $branch = Branch::create(['name' => 'Sede Comas', 'code' => 'COM']);
+    $admin = createStaffUser('admin_guard_safe', 'admin', null);
+    $existingTeacherOrStaff = User::create([
+        'first_name' => 'Carlos',
+        'paternal_surname' => 'Director',
+        'document' => '40001122',
+        'document_type' => DocumentType::DNI,
+        'username' => 'cdirector_existing',
+        'password' => bcrypt('password'),
+    ]);
+    $course = Course::create(['name' => 'Inglés', 'duration_in_weeks' => 4, 'is_workshop' => true]);
+    $sc = ScheduledCourse::create(['branch_id' => $branch->id, 'course_id' => $course->id, 'start_date' => '2026-11-01', 'end_date' => '2026-11-29']);
+
+    // 1. Existing user linked as guardian: identity NOT overwritten, NOT turned into Student
+    $this->actingAs($admin)->post(route('admin.enrollments.store'), [
+        'scheduled_course_id' => $sc->id,
+        'student_document' => '78111222',
+        'first_name' => 'Mateo',
+        'paternal_surname' => 'Director',
+        'has_guardian' => true,
+        'guardian_document' => '40001122',
+        'guardian_first_name' => 'NOMBRE_HACKEADO',
+        'guardian_paternal_surname' => 'APELLIDO_HACKEADO',
+    ])->assertSessionHasNoErrors();
+
+    $existingTeacherOrStaff->refresh();
+    expect($existingTeacherOrStaff->first_name)->toBe('Carlos');
+    expect($existingTeacherOrStaff->paternal_surname)->toBe('Director');
+    expect($existingTeacherOrStaff->student)->toBeNull();
+
+    // 2. New guardian created in users ONLY, NOT in students
+    $this->actingAs($admin)->post(route('admin.enrollments.store'), [
+        'scheduled_course_id' => $sc->id,
+        'student_document' => '78333444',
+        'first_name' => 'Sofia',
+        'paternal_surname' => 'Ramos',
+        'has_guardian' => true,
+        'guardian_document' => '40998877',
+        'guardian_first_name' => 'Elena',
+        'guardian_paternal_surname' => 'Ramos',
+    ])->assertSessionHasNoErrors();
+
+    $newGuardian = User::where('document', '40998877')->first();
+    expect($newGuardian)->not->toBeNull();
+    expect($newGuardian->student)->toBeNull();
+});
+
+test('enrollment status hierarchy enforces secre, coord, and admin levels', function () {
+    $branch = Branch::create(['name' => 'Sede Comas', 'code' => 'COM']);
+    $admin = createStaffUser('admin_hier', 'admin', null);
+    $coord = createStaffUser('coord_hier', 'coord', $branch->id);
+    $secre = createStaffUser('secre_hier', 'secre', $branch->id);
+    $course = Course::create(['name' => 'Computación', 'duration_in_weeks' => 4, 'is_workshop' => false]);
+    $sc = ScheduledCourse::create(['branch_id' => $branch->id, 'course_id' => $course->id, 'start_date' => '2026-11-01', 'end_date' => '2026-11-29']);
+
+    // Secre cannot create directly as convalidado or anulado
+    $this->actingAs($secre)->post(route('admin.enrollments.store'), [
+        'scheduled_course_id' => $sc->id,
+        'student_document' => '78555666',
+        'first_name' => 'Diego',
+        'paternal_surname' => 'Vega',
+        'status' => EnrollmentStatus::CONVALIDADO->value,
+    ])->assertForbidden();
+
+    // Secre can create as preinscrito and move to activo
+    $this->actingAs($secre)->post(route('admin.enrollments.store'), [
+        'scheduled_course_id' => $sc->id,
+        'student_document' => '78555666',
+        'first_name' => 'Diego',
+        'paternal_surname' => 'Vega',
+        'status' => EnrollmentStatus::PREINSCRITO->value,
+    ])->assertSessionHasNoErrors();
+
+    $enrollment = Enrollment::where('scheduled_course_id', $sc->id)->firstOrFail();
+
+    $this->actingAs($secre)->put(route('admin.enrollments.status', $enrollment), [
+        'status' => EnrollmentStatus::ACTIVO->value,
+    ])->assertSessionHasNoErrors();
+
+    // Secre cannot set convalidado, retirado, completado, or anulado
+    foreach ([EnrollmentStatus::CONVALIDADO, EnrollmentStatus::RETIRADO, EnrollmentStatus::COMPLETADO, EnrollmentStatus::ANULADO] as $forbiddenStatus) {
+        $this->actingAs($secre)->put(route('admin.enrollments.status', $enrollment), [
+            'status' => $forbiddenStatus->value,
+        ])->assertForbidden();
+    }
+
+    // Coord can set convalidado/retirado/completado, but NOT anulado
+    $this->actingAs($coord)->put(route('admin.enrollments.status', $enrollment), [
+        'status' => EnrollmentStatus::CONVALIDADO->value,
+        'notes' => 'Resolución 045-2026',
+    ])->assertSessionHasNoErrors();
+    expect($enrollment->fresh()->status)->toBe(EnrollmentStatus::CONVALIDADO);
+    expect($enrollment->fresh()->notes)->toBe('Resolución 045-2026');
+
+    $this->actingAs($coord)->put(route('admin.enrollments.status', $enrollment), [
+        'status' => EnrollmentStatus::ANULADO->value,
+    ])->assertForbidden();
+
+    // Admin can set anulado
+    $this->actingAs($admin)->put(route('admin.enrollments.status', $enrollment), [
+        'status' => EnrollmentStatus::ANULADO->value,
+        'notes' => 'Anulado por Dirección',
+    ])->assertSessionHasNoErrors();
+    expect($enrollment->fresh()->status)->toBe(EnrollmentStatus::ANULADO);
+});
+
+test('cannot delete enrollment if student already has attendance records in that scheduled course', function () {
+    $branch = Branch::create(['name' => 'Sede Central', 'code' => 'CEN']);
+    $admin = createStaffUser('admin_del_enr_att', 'admin', null);
+    $course = Course::create(['name' => 'Cocina', 'duration_in_weeks' => 4, 'is_workshop' => true]);
+    $sc = ScheduledCourse::create(['branch_id' => $branch->id, 'course_id' => $course->id, 'start_date' => '2026-11-01', 'end_date' => '2026-11-29']);
+
+    $u = User::create(['first_name' => 'Lucia', 'paternal_surname' => 'Mendez', 'document' => '78999000', 'document_type' => DocumentType::DNI, 'username' => 'lmendez_att', 'password' => bcrypt('password')]);
+    $st = Student::create(['user_id' => $u->id]);
+    $enr = Enrollment::create(['scheduled_course_id' => $sc->id, 'student_id' => $st->id, 'enrollment_date' => '2026-11-01', 'status' => EnrollmentStatus::ACTIVO]);
+
+    Attendance::create([
+        'scheduled_course_id' => $sc->id,
+        'student_id' => $st->id,
+        'date' => '2026-11-05',
+        'attended' => true,
+    ]);
+
+    $this->actingAs($admin)->delete(route('admin.enrollments.destroy', $enr))
+        ->assertSessionHasErrors('error');
+    $this->assertDatabaseHas('enrollments', ['id' => $enr->id, 'deleted_at' => null]);
 });

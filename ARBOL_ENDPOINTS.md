@@ -130,35 +130,28 @@
 │   └── DELETE /admin/cursos-aperturados/{scheduledCourse} 🟢 [auth + Admin o Coord sede] SoftDelete en transacción (bloquea si tiene enrollments, attendances u originAttendances; whereNumber).
 │
 ├── 📁 /admin/matriculas (Matrículas e Inscripciones — ScheduledCourseController)
-│   ├── GET  /admin/matriculas                       🔴🟠 [auth — FALTA isStaff()] Vista principal de Alumnos, Matrículas y Aperturas.
-│   │   ├── GET /admin/alumnos                       — Alias idéntico a /admin/matriculas (sin uso en Sidebar).
+│   ├── GET  /admin/matriculas                       🟢 [auth + Staff] Vista principal de Alumnos, Matrículas y Aperturas (filtrada por sede).
+│   │   ├── GET /admin/alumnos                       — Alias idéntico a /admin/matriculas (auth + Staff).
 │   │   ├── ?tab             (query, string, opc)    — 'aperturas' abre AperturasView; cualquier otro valor abre MatriculasView.
-│   │   ├── 🔴 FUGA MULTI-SEDE: devuelve TODOS los students y guardians de todas las sedes sin filtrar por sede en backend!
-│   │   └── 🟠 N+1 query en classrooms->branch, sin paginación, y MatriculasView.vue:184 trata a usuarios sin staff como isAdmin=true.
-│   ├── POST /admin/matriculas                       🔴🟠 [auth + Admin / Coord sede / Secre sede] Matricula alumno (existente o nuevo) en apertura.
-│   │   ├── scheduled_course_id  (body, int, req)    — ID de apertura (findOrFail corre antes de validate → da 404 en vez de 422).
-│   │   ├── student_document     (body, str, req)    — Documento del alumno (max:20; sin regex DNI; siempre fuerza DocumentType::DNI).
-│   │   ├── first_name           (body, str, cond)   — Nombres (obligatorio si alumno es nuevo y no se manda student_full_name).
-│   │   ├── paternal_surname     (body, str, cond)   — Apellido paterno (obligatorio si alumno nuevo).
-│   │   ├── maternal_surname     (body, str, opc)    — Apellido materno.
-│   │   ├── student_full_name    (body, str, cond)   — Alternativa en un campo ("Apellidos, Nombres" o "Nombres Apellidos").
-│   │   ├── birth_date/phone/email (body, opc)       — Contacto del alumno (🟡 faltan en el Asistente de Matrícula de MatriculasView).
-│   │   ├── has_guardian         (body, bool, opc)   — Indica si se registra/vincula apoderado.
-│   │   ├── guardian_document    (body, str, opc)    — 🔴 Si coincide con cualquier User (Admin/Docente), SOBREESCRIBE sus datos y lo hace Student!
-│   │   ├── guardian_first_name / paternal / maternal / phone / email (body, opc) — Datos del apoderado.
+│   │   └── 🟢 Seguridad y rendimiento: bloquea no-staff (403), filtra students y enrollments por sede permitida, devuelve notes reales y elimina N+1 en aulas/módulos.
+│   ├── POST /admin/matriculas                       🟢 [auth + Jerarquía Sede: Secre (preinscrito/activo), Coord (+completado/convalidado/retirado), Admin (todos)] Matricula alumno en apertura dentro de DB::transaction().
+│   │   ├── scheduled_course_id  (body, int, req)    — ID de apertura activa (validado ANTES de buscar; verifica aforo máximo del aula para activo/preinscrito).
+│   │   ├── student_document     (body, str, req)    — Documento del alumno (max:20).
+│   │   ├── document_type        (body, enum, opc)   — DocumentType (dni | ce | pasaporte | ruc; default: dni).
+│   │   ├── first_name / paternal_surname / maternal_surname (body, str, cond) — Nombres/apellidos si alumno es nuevo (o alternativo student_full_name).
+│   │   ├── birth_date/phone/email (body, opc)       — Contacto del alumno.
+│   │   ├── has_guardian + guardian_* (body, opc)    — Vincula apoderado en users SIN sobreescribir usuarios existentes ni crear fila falsa en students.
 │   │   ├── enrollment_date      (body, date, opc)   — Fecha de matrícula (default: hoy Lima).
-│   │   ├── status               (body, enum, opc)   — EnrollmentStatus (default: activo). 🟡 Secre puede crear directo como 'convalidado'.
-│   │   ├── notes                (body, str, opc)    — 🟠 SE DESCARTA SILENCIOSAMENTE: la tabla enrollments NO tiene columna notes!
-│   │   ├── 🔵 student_career_id (FALTANTE)          — Existe FK en BD pero jamás se envía ni vincula a student_careers.
-│   │   ├── 🔵 document_type     (FALTANTE)          — Existe enum (dni/ce/pasaporte/ruc) pero siempre se graba 'dni'.
-│   │   └── 🟠 Bugs BD: SIN check de aforo del aula; SIN DB::transaction; re-matricular alumno 'retirado'/'anulado' lanza ERROR 500 SQL!
-│   ├── PUT  /admin/matriculas/{enrollment}/status   🔴🟠 [auth + Admin / Coord sede / Secre sede] Cambia estado de matrícula.
-│   │   ├── {enrollment}         (path, int, req)    — ID de la matrícula.
-│   │   ├── status               (body, enum, req)   — preinscrito | activo | completado | convalidado | retirado | anulado.
-│   │   ├── notes                (body, str, opc)    — 🟠 VALIDADO PERO IGNORADO (columna inexistente en BD; se pierde al recargar).
-│   │   └── 🔴 Bypass de sede si scheduledCourse fue soft-deleted ($branchId=null → isCoordinador(null)=true). Secre puede convalidar/anular.
-│   └── DELETE /admin/matriculas/{enrollment}        🔴🟡 [auth + Admin / Coord sede / Secre sede] SoftDelete de matrícula.
-│       └── {enrollment}         (path, int, req)    — Mismo bypass por $branchId=null; no verifica attendances; doc reserva anulación a Nivel 4.
+│   │   ├── status               (body, enum, opc)   — EnrollmentStatus (default: activo; restringido por cargo).
+│   │   ├── notes                (body, str, opc)    — Observaciones persistidas en enrollments.notes (max:1000).
+│   │   ├── 🔵 student_career_id (PENDIENTE)         — Se deja en null hasta implementar el módulo dedicado /admin/student-careers.
+│   │   └── 🟢 Re-matrícula limpia: si el alumno estaba retirado/anulado en esa apertura, reactiva el registro existente sin Error 500 SQL.
+│   ├── PUT  /admin/matriculas/{enrollment}/status   🟢 [auth + Jerarquía Sede: Secre (preinscrito/activo), Coord (+completado/convalidado/retirado), Admin (+anulado)] Cambia estado y observaciones de matrícula.
+│   │   ├── {enrollment}         (path, int, req)    — ID de la matrícula (whereNumber). Resuelve branch_id con withTrashed() (sin bypass si $branchId=null).
+│   │   ├── status               (body, enum, req)   — preinscrito | activo | completado | convalidado | retirado | anulado (valida aforo al reactivar vacante).
+│   │   └── notes                (body, str, opc)    — Observaciones guardadas en enrollments.notes.
+│   └── DELETE /admin/matriculas/{enrollment}        🟢 [auth + SOLO Admin General (Nivel 4)] SoftDelete de matrícula.
+│       └── {enrollment}         (path, int, req)    — ID de la matrícula (whereNumber). Bloquea si el alumno ya tiene asistencias registradas en ese curso.
 │
 ├── 📁 /admin/alumnos & /admin/estudiantes/buscar-dni (Alumnos — ScheduledCourseController)
 │   ├── POST /admin/alumnos                          🔴🟠 [auth + SOLO if(!$staff) — SIN check de cargo!] Registra alumno y apoderado.

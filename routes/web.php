@@ -36,8 +36,8 @@ Route::middleware(['auth'])->prefix('admin')->group(function (): void {
     Route::put('/cursos-aperturados/{scheduledCourse}', [ScheduledCourseController::class, 'update'])->whereNumber('scheduledCourse')->name('admin.scheduled-courses.update');
     Route::delete('/cursos-aperturados/{scheduledCourse}', [ScheduledCourseController::class, 'destroy'])->whereNumber('scheduledCourse')->name('admin.scheduled-courses.destroy');
     Route::post('/matriculas', [ScheduledCourseController::class, 'storeEnrollment'])->name('admin.enrollments.store');
-    Route::put('/matriculas/{enrollment}/status', [ScheduledCourseController::class, 'updateEnrollmentStatus'])->name('admin.enrollments.status');
-    Route::delete('/matriculas/{enrollment}', [ScheduledCourseController::class, 'destroyEnrollment'])->name('admin.enrollments.destroy');
+    Route::put('/matriculas/{enrollment}/status', [ScheduledCourseController::class, 'updateEnrollmentStatus'])->whereNumber('enrollment')->name('admin.enrollments.status');
+    Route::delete('/matriculas/{enrollment}', [ScheduledCourseController::class, 'destroyEnrollment'])->whereNumber('enrollment')->name('admin.enrollments.destroy');
     Route::get('/estudiantes/buscar-dni', [ScheduledCourseController::class, 'searchStudentByDni'])->name('admin.students.search');
 
     // Oferta Académica, Carreras, Módulos y Talleres
