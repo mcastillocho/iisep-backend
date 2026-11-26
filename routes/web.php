@@ -30,15 +30,17 @@ Route::middleware(['auth'])->prefix('admin')->group(function (): void {
     Route::get('/', [BranchController::class, 'dashboard'])->name('admin');
     Route::get('/matriculas', [ScheduledCourseController::class, 'index'])->name('admin.matriculas');
     Route::get('/alumnos', [ScheduledCourseController::class, 'index'])->name('admin.alumnos');
+    Route::get('/alumnos/buscar-dni', [ScheduledCourseController::class, 'searchStudentByDni'])
+        ->middleware('throttle:60,1')
+        ->name('admin.students.search');
     Route::post('/alumnos', [ScheduledCourseController::class, 'storeStudent'])->name('admin.students.store');
-    Route::put('/alumnos/{student}', [ScheduledCourseController::class, 'updateStudent'])->name('admin.students.update');
+    Route::put('/alumnos/{student}', [ScheduledCourseController::class, 'updateStudent'])->whereNumber('student')->name('admin.students.update');
     Route::post('/cursos-aperturados', [ScheduledCourseController::class, 'store'])->name('admin.scheduled-courses.store');
     Route::put('/cursos-aperturados/{scheduledCourse}', [ScheduledCourseController::class, 'update'])->whereNumber('scheduledCourse')->name('admin.scheduled-courses.update');
     Route::delete('/cursos-aperturados/{scheduledCourse}', [ScheduledCourseController::class, 'destroy'])->whereNumber('scheduledCourse')->name('admin.scheduled-courses.destroy');
     Route::post('/matriculas', [ScheduledCourseController::class, 'storeEnrollment'])->name('admin.enrollments.store');
     Route::put('/matriculas/{enrollment}/status', [ScheduledCourseController::class, 'updateEnrollmentStatus'])->whereNumber('enrollment')->name('admin.enrollments.status');
     Route::delete('/matriculas/{enrollment}', [ScheduledCourseController::class, 'destroyEnrollment'])->whereNumber('enrollment')->name('admin.enrollments.destroy');
-    Route::get('/estudiantes/buscar-dni', [ScheduledCourseController::class, 'searchStudentByDni'])->name('admin.students.search');
 
     // Oferta Académica, Carreras, Módulos y Talleres
     Route::get('/oferta-academica', [AcademicOfferController::class, 'index'])->name('admin.oferta-academica');

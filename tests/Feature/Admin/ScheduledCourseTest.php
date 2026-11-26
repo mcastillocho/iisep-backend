@@ -530,7 +530,7 @@ test('staff from secretaria upwards can store student and guardian', function ()
 
     $guardianUser = User::where('document', '08765432')->first();
     expect($guardianUser)->not->toBeNull();
-    expect($guardianUser->student)->not->toBeNull();
+    expect($guardianUser->student)->toBeNull();
     expect($studentUser->student->guardian_id)->toBe($guardianUser->id);
     expect($studentUser->student->guardian->full_name)->toBe('Elena Rios Mendoza');
 });
@@ -573,7 +573,7 @@ test('staff can update student and guardian data', function () {
     expect($student->guardian)->not->toBeNull();
     expect($student->guardian->first_name)->toBe('Manuel');
     expect($student->guardian->document)->toBe('10293847');
-    expect($student->guardian->student)->not->toBeNull();
+    expect($student->guardian->student)->toBeNull();
 });
 
 test('alumnos page returns students list with guardian and enrollments', function () {
@@ -598,7 +598,7 @@ test('alumnos page returns students list with guardian and enrollments', functio
     );
 });
 
-test('guardian is saved as student without courses and cannot be re-registered with another name', function () {
+test('guardian is saved in users without fake student row and blocks duplicate document registration', function () {
     $branch = Branch::create(['name' => 'Sede Central', 'code' => 'CEN']);
     $coord = createStaffUser('coord_guardian_test', 'coord', $branch->id);
 
@@ -613,10 +613,10 @@ test('guardian is saved as student without courses and cannot be re-registered w
         'guardian_document' => '09998888',
     ])->assertSessionHasNoErrors();
 
-    // El apoderado debe existir como Student
+    // El apoderado existe en users pero NO se le crea fila falsa en students
     $guardianUser = User::where('document', '09998888')->first();
     expect($guardianUser)->not->toBeNull();
-    expect($guardianUser->student)->not->toBeNull();
+    expect($guardianUser->student)->toBeNull();
 
     // 2. Intentar registrar a otra persona como alumno usando el DNI del apoderado
     $response = $this->actingAs($coord)->post(route('admin.students.store'), [
@@ -1131,4 +1131,131 @@ test('cannot delete enrollment if student already has attendance records in that
     $this->actingAs($admin)->delete(route('admin.enrollments.destroy', $enr))
         ->assertSessionHasErrors('error');
     $this->assertDatabaseHas('enrollments', ['id' => $enr->id, 'deleted_at' => null]);
+});
+
+test('buscar-dni is unified under /admin/alumnos, blocks non-staff, and never mutates the database', function () {
+    $admin = createStaffUser('admin_buscar_nomut', 'admin', null);
+    $nonStaff = User::create([
+        'first_name' => 'Alumno',
+        'paternal_surname' => 'Curioso',
+        'document' => '79111222',
+        'document_type' => DocumentType::DNI,
+        'username' => 'alu_curioso',
+        'password' => bcrypt('password'),
+    ]);
+
+    expect(route('admin.students.search'))->toContain('/admin/alumnos/buscar-dni');
+
+    // Non-staff gets 403
+    $this->actingAs($nonStaff)
+        ->getJson(route('admin.students.search', ['document' => $admin->document]))
+        ->assertForbidden();
+
+    // Staff searching Admin's DNI returns found=true WITHOUT creating a Student record for Admin
+    $this->actingAs($admin)
+        ->getJson(route('admin.students.search', ['document' => $admin->document]))
+        ->assertOk()
+        ->assertJson([
+            'found' => true,
+            'document' => $admin->document,
+            'document_type' => DocumentType::DNI->value,
+            'already_enrolled' => false,
+        ]);
+
+    expect($admin->fresh()->student)->toBeNull();
+});
+
+test('storeStudent blocks recepcion, prevents orphan user on guardian error, supports CE, and protects existing guardian user', function () {
+    $branch = Branch::create(['name' => 'Sede Comas', 'code' => 'COM']);
+    $recep = createStaffUser('recep_no_stu', 'recep', $branch->id);
+    $secre = createStaffUser('secre_stu_ok', 'secre', $branch->id);
+    $existingStaff = createStaffUser('coord_guard_intact', 'coord', $branch->id);
+
+    // Nivel 1 (Recepción) gets 403
+    $this->actingAs($recep)->post(route('admin.students.store'), [
+        'first_name' => 'No',
+        'paternal_surname' => 'Permitido',
+        'document' => '79222333',
+    ])->assertForbidden();
+
+    // Guardian validation error must NOT leave orphan User in DB
+    $this->actingAs($secre)->post(route('admin.students.store'), [
+        'first_name' => 'Huerfano',
+        'paternal_surname' => 'Prevent',
+        'document' => '79333444',
+        'has_guardian' => true,
+        'guardian_document' => '41234567',
+        'guardian_first_name' => '',
+        'guardian_paternal_surname' => '',
+    ])->assertSessionHasErrors('guardian_first_name');
+    expect(User::where('document', '79333444')->exists())->toBeFalse();
+
+    // Supports CE document_type and links existing user as guardian without overwriting their name
+    $this->actingAs($secre)->post(route('admin.students.store'), [
+        'first_name' => 'Andrea',
+        'paternal_surname' => 'Rojas',
+        'document_type' => DocumentType::CE->value,
+        'document' => 'CE00998877',
+        'has_guardian' => true,
+        'guardian_document' => $existingStaff->document,
+        'guardian_first_name' => 'SOBREESCRITO',
+        'guardian_paternal_surname' => 'HACKEADO',
+    ])->assertSessionHasNoErrors();
+
+    $createdUser = User::where('document', 'CE00998877')->firstOrFail();
+    expect($createdUser->document_type)->toBe(DocumentType::CE);
+    expect($createdUser->student->guardian_id)->toBe($existingStaff->id);
+    expect($existingStaff->fresh()->first_name)->toBe('coord_guard_intact');
+    expect($existingStaff->fresh()->student)->toBeNull();
+});
+
+test('updateStudent blocks recepcion and cross-branch IDOR, and syncs auto username when document changes', function () {
+    $branch1 = Branch::create(['name' => 'Sede 1', 'code' => 'S1']);
+    $branch2 = Branch::create(['name' => 'Sede 2', 'code' => 'S2']);
+    $recep1 = createStaffUser('recep_upd_b1', 'recep', $branch1->id);
+    $secre1 = createStaffUser('secre_upd_b1', 'secre', $branch1->id);
+    $secre2 = createStaffUser('secre_upd_b2', 'secre', $branch2->id);
+    $course = Course::create(['name' => 'Excel', 'duration_in_weeks' => 4, 'is_workshop' => false]);
+    $sc2 = ScheduledCourse::create(['branch_id' => $branch2->id, 'course_id' => $course->id, 'start_date' => '2026-11-01', 'end_date' => '2026-11-29']);
+
+    $userB2 = User::create([
+        'first_name' => 'Elena',
+        'paternal_surname' => 'Castro',
+        'document' => '79444555',
+        'document_type' => DocumentType::DNI,
+        'username' => 'est_79444555',
+        'password' => bcrypt('password'),
+    ]);
+    $studentB2 = Student::create(['user_id' => $userB2->id]);
+    Enrollment::create([
+        'scheduled_course_id' => $sc2->id,
+        'student_id' => $studentB2->id,
+        'enrollment_date' => '2026-11-01',
+        'status' => EnrollmentStatus::ACTIVO,
+    ]);
+
+    // Recepción gets 403
+    $this->actingAs($recep1)->put(route('admin.students.update', $studentB2), [
+        'first_name' => 'Elena',
+        'paternal_surname' => 'Castro',
+        'document' => '79444555',
+    ])->assertForbidden();
+
+    // Branch 1 staff cannot edit a student enrolled exclusively in Branch 2 (IDOR blocked)
+    $this->actingAs($secre1)->put(route('admin.students.update', $studentB2), [
+        'first_name' => 'Hack',
+        'paternal_surname' => 'IDOR',
+        'document' => '79444555',
+    ])->assertForbidden();
+
+    // Branch 2 staff CAN edit studentB2 and changing DNI syncs auto-generated username
+    $this->actingAs($secre2)->put(route('admin.students.update', $studentB2), [
+        'first_name' => 'Elena Maria',
+        'paternal_surname' => 'Castro',
+        'document' => '79444666',
+    ])->assertSessionHasNoErrors();
+
+    $userB2->refresh();
+    expect($userB2->document)->toBe('79444666');
+    expect($userB2->username)->toBe('est_79444666');
 });

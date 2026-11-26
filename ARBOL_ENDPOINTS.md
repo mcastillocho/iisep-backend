@@ -153,26 +153,20 @@
 │   └── DELETE /admin/matriculas/{enrollment}        🟢 [auth + SOLO Admin General (Nivel 4)] SoftDelete de matrícula.
 │       └── {enrollment}         (path, int, req)    — ID de la matrícula (whereNumber). Bloquea si el alumno ya tiene asistencias registradas en ese curso.
 │
-├── 📁 /admin/alumnos & /admin/estudiantes/buscar-dni (Alumnos — ScheduledCourseController)
-│   ├── POST /admin/alumnos                          🔴🟠 [auth + SOLO if(!$staff) — SIN check de cargo!] Registra alumno y apoderado.
-│   │   ├── first_name           (body, str, req)    — Nombres del alumno (max:100).
-│   │   ├── paternal_surname     (body, str, req)    — Apellido paterno (max:100).
-│   │   ├── maternal_surname     (body, str, opc)    — Apellido materno (max:100).
-│   │   ├── document             (body, str, req)    — DNI exacto de 8 dígitos (regex /^[0-9]{8}$/). No soporta CE/Pasaporte ni withTrashed (500).
-│   │   ├── birth_date / phone / email (body, opc)   — Fecha nacimiento, teléfono (max:30), correo (email).
-│   │   ├── has_guardian         (body, bool, opc)   — Activa bloque de apoderado.
-│   │   ├── guardian_document    (body, str, opc)    — DNI 8 dígitos. 🔴 Sobreescribe datos de cualquier User existente con ese DNI!
-│   │   ├── guardian_first_name / paternal / maternal / phone / email (body, opc) — Datos del apoderado.
-│   │   ├── 🔵 document_type / branch_id (FALTANTES) — Siempre fija DNI; alumno queda sin sede formal en BD.
-│   │   └── 🟠 SIN DB::transaction: crea User ANTES de validar apoderado → si falla apoderado deja User huérfano y bloquea el DNI!
-│   ├── PUT  /admin/alumnos/{student}                🔴🟠 [auth + SOLO if(!$staff) — IDOR sin sede ni cargo!] Edita alumno y apoderado.
-│   │   ├── {student}            (path, int, req)    — ID del registro Student + mismos campos del body que POST /admin/alumnos.
-│   │   └── 🟠 Actualiza User antes de validar apoderado (sin transacción); cambiar DNI no actualiza username; sobreescribe User por guardian_document.
-│   ├── GET  /admin/estudiantes/buscar-dni           🔴🟠 [auth — 0% VALIDACIÓN DE STAFF!] Búsqueda JSON rápida por DNI.
-│   │   ├── ?document            (query, str, req)   — DNI a buscar (len ≥ 6). Sin rate-limit → fuga masiva de PII de todo el instituto!
+├── 📁 /admin/alumnos (Alumnos — ScheduledCourseController)
+│   ├── GET  /admin/alumnos/buscar-dni               🟢 [auth + Staff (Nivel 1–4) + throttle:60,1] Búsqueda JSON de solo lectura por documento (NUNCA muta la BD).
+│   │   ├── ?document            (query, str, req)   — Documento a buscar (len ≥ 6).
 │   │   ├── ?scheduled_course_id (query, int, opc)   — Verifica si ya está matriculado en esa apertura.
-│   │   ├── ↳ Recibe JSON: { found, document, full_name, first_name, paternal_surname, maternal_surname, birth_date, phone, email, guardian:{...}|null, already_enrolled, enrolled_course_ids[] }.
-│   │   └── 🟠 MUTA LA BD EN UN GET: ejecuta Student::firstOrCreate() → buscar el DNI del Director o Docente lo convierte en Alumno!
+│   │   └── ↳ Recibe JSON: { found, document, document_type, full_name, first_name, paternal_surname, maternal_surname, birth_date, phone, email, guardian:{...}|null, already_enrolled, enrolled_course_ids[] }.
+│   ├── POST /admin/alumnos                          🟢 [auth + Nivel 2+ (Secre / Coord / Admin)] Registra alumno y apoderado opcional en DB::transaction().
+│   │   ├── first_name / paternal_surname / maternal_surname (body, str) — Nombres y apellidos (max:100).
+│   │   ├── document_type        (body, enum, opc)   — DocumentType (dni | ce | pasaporte | ruc; default: dni).
+│   │   ├── document             (body, str, req)    — 8 dígitos si es DNI; max:20 para otros documentos (verifica withTrashed para evitar 500).
+│   │   ├── birth_date / phone / email (body, opc)   — Datos de contacto.
+│   │   └── has_guardian + guardian_* (body, opc)    — Prevalidado antes de escribir (sin User huérfano); vincula en users sin sobreescribir ni crear fila falsa en students.
+│   ├── PUT  /admin/alumnos/{student}                🟢 [auth + Nivel 2+ (Secre / Coord / Admin) + alcance de sede] Edita alumno y apoderado en DB::transaction().
+│   │   ├── {student}            (path, int, req)    — ID del alumno (whereNumber; bloquea IDOR entre sedes con 403).
+│   │   └── ↳ Mismos campos del body que POST /admin/alumnos; sincroniza username est_<doc> si cambia el documento y protege usuarios existentes como apoderado.
 │   ├── 🔵 GET    /admin/alumnos/{student}           [PENDIENTE] Ficha individual (evitar cargar toda la BD en /admin/matriculas).
 │   └── 🔵 DELETE /admin/alumnos/{student}           [PENDIENTE] Baja lógica de alumno.
 │

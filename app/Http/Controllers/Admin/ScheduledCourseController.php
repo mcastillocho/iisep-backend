@@ -931,23 +931,24 @@ class ScheduledCourseController extends Controller
     }
 
     /**
-     * Búsqueda rápida de alumno por DNI para prellenado y validación en aperturas.
+     * Búsqueda rápida de alumno por documento para prellenado y validación en aperturas (/admin/alumnos/buscar-dni).
+     * Solo lectura (NUNCA muta la BD) y restringida a personal administrativo (staff).
      */
     public function searchStudentByDni(Request $request): JsonResponse
     {
+        $staff = $request->user()?->staff;
+        if (! $staff) {
+            abort(403, 'Acceso denegado: no cuenta con perfil administrativo.');
+        }
+
         $document = trim((string) $request->input('document'));
         if (strlen($document) < 6) {
             return response()->json(['found' => false]);
         }
 
-        $user = User::where('document', $document)->first();
+        $user = User::with(['student.guardian'])->where('document', $document)->first();
         if (! $user) {
             return response()->json(['found' => false]);
-        }
-
-        if (! $user->student) {
-            Student::firstOrCreate(['user_id' => $user->id]);
-            $user->load('student');
         }
 
         $courseId = $request->input('scheduled_course_id');
@@ -975,6 +976,7 @@ class ScheduledCourseController extends Controller
         return response()->json([
             'found' => true,
             'document' => $user->document,
+            'document_type' => $user->document_type->value,
             'full_name' => $user->full_name,
             'first_name' => $user->first_name,
             'paternal_surname' => $user->paternal_surname,
@@ -1131,20 +1133,29 @@ class ScheduledCourseController extends Controller
 
     /**
      * Registra un nuevo alumno junto a su apoderado opcional.
-     * Accesible desde Secretaría hacia arriba (secre, coord, admin).
+     * Accesible desde Secretaría hacia arriba (Nivel 2+: secre, coord, admin).
      */
     public function storeStudent(Request $request): RedirectResponse
     {
         $staff = $request->user()?->staff;
-        if (! $staff) {
-            abort(403, 'Acceso denegado: no cuenta con perfil administrativo.');
+        if (! $this->canManageStudents($staff)) {
+            abort(403, 'Acceso denegado. Solo Secretaría, Coordinación o Dirección General pueden registrar alumnos.');
+        }
+
+        $documentType = DocumentType::tryFrom((string) $request->input('document_type', DocumentType::DNI->value))
+            ?? DocumentType::DNI;
+
+        $documentRules = ['required', 'string', 'max:20'];
+        if ($documentType === DocumentType::DNI) {
+            $documentRules[] = 'regex:/^[0-9]{8}$/';
         }
 
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'paternal_surname' => ['required', 'string', 'max:100'],
             'maternal_surname' => ['nullable', 'string', 'max:100'],
-            'document' => ['required', 'string', 'regex:/^[0-9]{8}$/'],
+            'document_type' => ['nullable', Rule::enum(DocumentType::class)],
+            'document' => $documentRules,
             'birth_date' => ['nullable', 'date'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -1153,191 +1164,306 @@ class ScheduledCourseController extends Controller
             'guardian_first_name' => ['nullable', 'string', 'max:100'],
             'guardian_paternal_surname' => ['nullable', 'string', 'max:100'],
             'guardian_maternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_document' => ['nullable', 'string', 'regex:/^[0-9]{8}$/'],
+            'guardian_document' => ['nullable', 'string', 'max:20', 'regex:/^[0-9]{8}$/'],
             'guardian_phone' => ['nullable', 'string', 'max:30'],
             'guardian_email' => ['nullable', 'email', 'max:255'],
         ]);
 
         $cleanDoc = trim($validated['document']);
-        $user = User::where('document', $cleanDoc)->first();
+        $existingUser = User::withTrashed()->where('document', $cleanDoc)->first();
 
-        if ($user) {
-            return back()->withErrors(['document' => "Ya existe una persona registrada con el DNI {$cleanDoc} ({$user->full_name})."]);
+        if ($existingUser) {
+            return back()->withErrors(['document' => "Ya existe una persona registrada con el documento {$cleanDoc} ({$existingUser->full_name})."]);
         }
 
-        $user = User::create([
-            'first_name' => trim($validated['first_name']),
-            'paternal_surname' => trim($validated['paternal_surname']),
-            'maternal_surname' => ! empty($validated['maternal_surname']) ? trim($validated['maternal_surname']) : null,
-            'document' => $cleanDoc,
-            'document_type' => DocumentType::DNI,
-            'birth_date' => ! empty($validated['birth_date']) ? $validated['birth_date'] : null,
-            'phone' => ! empty($validated['phone']) ? trim($validated['phone']) : null,
-            'email' => ! empty($validated['email']) ? trim($validated['email']) : null,
-            'username' => 'est_'.$cleanDoc,
-            'password' => bcrypt($cleanDoc),
-        ]);
-
-        $guardianId = null;
+        // Prevalidar datos del apoderado ANTES de insertar cualquier registro (evita User huérfano)
         $hasGuardian = (bool) ($validated['has_guardian'] ?? false);
-        if ($hasGuardian && ! empty($validated['guardian_document'])) {
-            $guardianDoc = trim($validated['guardian_document']);
+        $guardianDoc = $hasGuardian && ! empty($validated['guardian_document'])
+            ? trim($validated['guardian_document'])
+            : null;
+        $existingGuardianUser = null;
+        $guardianFirst = trim((string) ($validated['guardian_first_name'] ?? ''));
+        $guardianPat = trim((string) ($validated['guardian_paternal_surname'] ?? ''));
+        $guardianMat = trim((string) ($validated['guardian_maternal_surname'] ?? ''));
+
+        if ($guardianDoc !== null) {
             if ($guardianDoc === $cleanDoc) {
                 return back()->withErrors(['guardian_document' => 'El estudiante no puede ser su propio apoderado.']);
             }
 
-            $guardianFirst = trim((string) ($validated['guardian_first_name'] ?? ''));
-            $guardianPat = trim((string) ($validated['guardian_paternal_surname'] ?? ''));
-            $guardianMat = trim((string) ($validated['guardian_maternal_surname'] ?? ''));
+            $existingGuardianUser = User::withTrashed()->where('document', $guardianDoc)->first();
 
-            if ($guardianFirst === '' || $guardianPat === '') {
+            if (! $existingGuardianUser && ($guardianFirst === '' || $guardianPat === '')) {
                 return back()->withErrors([
-                    'guardian_first_name' => 'El nombre y apellido paterno del apoderado son requeridos cuando se indica que tiene apoderado.',
+                    'guardian_first_name' => 'El nombre y apellido paterno del apoderado son requeridos cuando se registra un nuevo apoderado.',
                 ]);
             }
 
-            $guardianUser = User::where('document', $guardianDoc)->first();
-            if ($guardianUser) {
-                $guardianUser->update([
-                    'first_name' => $guardianFirst ?: $guardianUser->first_name,
-                    'paternal_surname' => $guardianPat ?: $guardianUser->paternal_surname,
-                    'maternal_surname' => $guardianMat ?: $guardianUser->maternal_surname,
-                    'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : $guardianUser->phone,
-                    'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : $guardianUser->email,
-                ]);
-            } else {
-                $guardianUser = User::create([
-                    'first_name' => $guardianFirst ?: 'Apoderado',
-                    'paternal_surname' => $guardianPat ?: 'Registrado',
-                    'maternal_surname' => $guardianMat ?: null,
-                    'document' => $guardianDoc,
-                    'document_type' => DocumentType::DNI,
-                    'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : null,
-                    'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : null,
-                    'username' => 'apod_'.$guardianDoc,
-                    'password' => bcrypt($guardianDoc),
+            if ($existingGuardianUser?->trashed()) {
+                return back()->withErrors([
+                    'guardian_document' => "El documento {$guardianDoc} pertenece a un usuario inactivo/eliminado en el sistema.",
                 ]);
             }
-
-            // Guardar al apoderado también como estudiante sin curso en la base de datos
-            Student::firstOrCreate([
-                'user_id' => $guardianUser->id,
-            ]);
-
-            $guardianId = $guardianUser->id;
         }
 
-        Student::create([
-            'user_id' => $user->id,
-            'guardian_id' => $guardianId,
-        ]);
+        $username = $this->generateUniqueUsername('est_'.strtolower($cleanDoc));
 
-        return back()->with('success', "Alumno {$user->full_name} registrado exitosamente.");
+        $fullName = DB::transaction(function () use (
+            $validated,
+            $cleanDoc,
+            $documentType,
+            $username,
+            $guardianDoc,
+            $existingGuardianUser,
+            $guardianFirst,
+            $guardianPat,
+            $guardianMat,
+        ): string {
+            $user = User::create([
+                'first_name' => trim($validated['first_name']),
+                'paternal_surname' => trim($validated['paternal_surname']),
+                'maternal_surname' => ! empty($validated['maternal_surname']) ? trim($validated['maternal_surname']) : null,
+                'document' => $cleanDoc,
+                'document_type' => $documentType,
+                'birth_date' => ! empty($validated['birth_date']) ? $validated['birth_date'] : null,
+                'phone' => ! empty($validated['phone']) ? trim($validated['phone']) : null,
+                'email' => ! empty($validated['email']) ? trim($validated['email']) : null,
+                'username' => $username,
+                'password' => bcrypt($cleanDoc),
+            ]);
+
+            $guardianId = null;
+            if ($guardianDoc !== null) {
+                if ($existingGuardianUser) {
+                    // Vincular sin sobreescribir datos ni crear fila falsa en students
+                    $guardianId = $existingGuardianUser->id;
+                } else {
+                    $guardianUser = User::create([
+                        'first_name' => $guardianFirst,
+                        'paternal_surname' => $guardianPat,
+                        'maternal_surname' => $guardianMat !== '' ? $guardianMat : null,
+                        'document' => $guardianDoc,
+                        'document_type' => DocumentType::DNI,
+                        'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : null,
+                        'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : null,
+                        'username' => $this->generateUniqueUsername('apod_'.strtolower($guardianDoc)),
+                        'password' => bcrypt($guardianDoc),
+                    ]);
+                    $guardianId = $guardianUser->id;
+                }
+            }
+
+            Student::create([
+                'user_id' => $user->id,
+                'guardian_id' => $guardianId,
+            ]);
+
+            return $user->full_name;
+        });
+
+        return back()->with('success', "Alumno {$fullName} registrado exitosamente.");
     }
 
     /**
      * Actualiza la información personal de un alumno y su apoderado.
-     * Accesible desde Secretaría hacia arriba (secre, coord, admin).
+     * Accesible desde Secretaría hacia arriba (Nivel 2+: secre, coord, admin) y restringido a su sede.
      */
     public function updateStudent(Request $request, Student $student): RedirectResponse
     {
         $staff = $request->user()?->staff;
-        if (! $staff) {
-            abort(403, 'Acceso denegado: no cuenta con perfil administrativo.');
+        if (! $this->canManageStudents($staff) || ! $this->canAccessStudent($staff, $student)) {
+            abort(403, 'Acceso denegado. No tiene autorización para modificar la ficha de este alumno.');
         }
-
-        $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:100'],
-            'paternal_surname' => ['required', 'string', 'max:100'],
-            'maternal_surname' => ['nullable', 'string', 'max:100'],
-            'document' => ['required', 'string', 'regex:/^[0-9]{8}$/'],
-            'birth_date' => ['nullable', 'date'],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
-            // Apoderado
-            'has_guardian' => ['nullable', 'boolean'],
-            'guardian_first_name' => ['nullable', 'string', 'max:100'],
-            'guardian_paternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_maternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_document' => ['nullable', 'string', 'regex:/^[0-9]{8}$/'],
-            'guardian_phone' => ['nullable', 'string', 'max:30'],
-            'guardian_email' => ['nullable', 'email', 'max:255'],
-        ]);
 
         $user = $student->user;
         if (! $user) {
             abort(404, 'Usuario de estudiante no encontrado.');
         }
 
-        // Validar DNI único respecto a otros usuarios
-        $existing = User::where('document', $validated['document'])
+        $documentType = $request->filled('document_type')
+            ? (DocumentType::tryFrom((string) $request->input('document_type')) ?? $user->document_type)
+            : $user->document_type;
+
+        $documentRules = ['required', 'string', 'max:20'];
+        if ($documentType === DocumentType::DNI) {
+            $documentRules[] = 'regex:/^[0-9]{8}$/';
+        }
+
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:100'],
+            'paternal_surname' => ['required', 'string', 'max:100'],
+            'maternal_surname' => ['nullable', 'string', 'max:100'],
+            'document_type' => ['nullable', Rule::enum(DocumentType::class)],
+            'document' => $documentRules,
+            'birth_date' => ['nullable', 'date'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:255'],
+            // Apoderado
+            'has_guardian' => ['nullable', 'boolean'],
+            'guardian_first_name' => ['nullable', 'string', 'max:100'],
+            'guardian_paternal_surname' => ['nullable', 'string', 'max:100'],
+            'guardian_maternal_surname' => ['nullable', 'string', 'max:100'],
+            'guardian_document' => ['nullable', 'string', 'max:20', 'regex:/^[0-9]{8}$/'],
+            'guardian_phone' => ['nullable', 'string', 'max:30'],
+            'guardian_email' => ['nullable', 'email', 'max:255'],
+        ]);
+
+        $cleanDoc = trim($validated['document']);
+
+        // Validar documento único respecto a otros usuarios (incluyendo eliminados para evitar 500 SQL)
+        $existing = User::withTrashed()
+            ->where('document', $cleanDoc)
             ->where('id', '!=', $user->id)
             ->first();
         if ($existing) {
-            return back()->withErrors(['document' => 'El DNI ingresado ya está asignado a otro usuario en el sistema.']);
+            return back()->withErrors(['document' => 'El documento ingresado ya está asignado a otro usuario en el sistema.']);
         }
 
-        $user->update([
-            'first_name' => trim($validated['first_name']),
-            'paternal_surname' => trim($validated['paternal_surname']),
-            'maternal_surname' => ! empty($validated['maternal_surname']) ? trim($validated['maternal_surname']) : null,
-            'document' => trim($validated['document']),
-            'birth_date' => ! empty($validated['birth_date']) ? $validated['birth_date'] : null,
-            'phone' => ! empty($validated['phone']) ? trim($validated['phone']) : null,
-            'email' => ! empty($validated['email']) ? trim($validated['email']) : null,
-        ]);
-
+        // Prevalidar apoderado ANTES de modificar BD
         $hasGuardian = (bool) ($validated['has_guardian'] ?? false);
-        if ($hasGuardian && ! empty($validated['guardian_document'])) {
-            $guardianDoc = trim($validated['guardian_document']);
-            if ($guardianDoc === trim($validated['document'])) {
+        $guardianDoc = $hasGuardian && ! empty($validated['guardian_document'])
+            ? trim($validated['guardian_document'])
+            : null;
+        $existingGuardianUser = null;
+        $guardianFirst = trim((string) ($validated['guardian_first_name'] ?? ''));
+        $guardianPat = trim((string) ($validated['guardian_paternal_surname'] ?? ''));
+        $guardianMat = trim((string) ($validated['guardian_maternal_surname'] ?? ''));
+
+        if ($guardianDoc !== null) {
+            if ($guardianDoc === $cleanDoc) {
                 return back()->withErrors(['guardian_document' => 'El estudiante no puede ser su propio apoderado.']);
             }
 
-            $guardianFirst = trim((string) ($validated['guardian_first_name'] ?? ''));
-            $guardianPat = trim((string) ($validated['guardian_paternal_surname'] ?? ''));
-            $guardianMat = trim((string) ($validated['guardian_maternal_surname'] ?? ''));
+            $existingGuardianUser = User::withTrashed()->where('document', $guardianDoc)->first();
 
-            if ($guardianFirst === '' || $guardianPat === '') {
+            if (! $existingGuardianUser && ($guardianFirst === '' || $guardianPat === '')) {
                 return back()->withErrors([
                     'guardian_first_name' => 'El nombre y apellido paterno del apoderado son requeridos.',
                 ]);
             }
 
-            $guardianUser = User::where('document', $guardianDoc)->first();
-            if ($guardianUser) {
-                $guardianUser->update([
-                    'first_name' => $guardianFirst ?: $guardianUser->first_name,
-                    'paternal_surname' => $guardianPat ?: $guardianUser->paternal_surname,
-                    'maternal_surname' => $guardianMat ?: $guardianUser->maternal_surname,
-                    'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : $guardianUser->phone,
-                    'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : $guardianUser->email,
-                ]);
-            } else {
-                $guardianUser = User::create([
-                    'first_name' => $guardianFirst,
-                    'paternal_surname' => $guardianPat,
-                    'maternal_surname' => $guardianMat ?: null,
-                    'document' => $guardianDoc,
-                    'document_type' => DocumentType::DNI,
-                    'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : null,
-                    'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : null,
-                    'username' => 'apod_'.$guardianDoc,
-                    'password' => bcrypt($guardianDoc),
+            if ($existingGuardianUser?->trashed()) {
+                return back()->withErrors([
+                    'guardian_document' => "El documento {$guardianDoc} pertenece a un usuario inactivo/eliminado en el sistema.",
                 ]);
             }
-
-            // Guardar al apoderado también como estudiante sin curso en la base de datos
-            Student::firstOrCreate([
-                'user_id' => $guardianUser->id,
-            ]);
-
-            $student->update(['guardian_id' => $guardianUser->id]);
-        } else {
-            $student->update(['guardian_id' => null]);
         }
 
+        DB::transaction(function () use (
+            $student,
+            $user,
+            $validated,
+            $cleanDoc,
+            $documentType,
+            $guardianDoc,
+            $existingGuardianUser,
+            $guardianFirst,
+            $guardianPat,
+            $guardianMat,
+        ): void {
+            $oldAutoUsername = 'est_'.strtolower($user->document);
+            $userUpdate = [
+                'first_name' => trim($validated['first_name']),
+                'paternal_surname' => trim($validated['paternal_surname']),
+                'maternal_surname' => ! empty($validated['maternal_surname']) ? trim($validated['maternal_surname']) : null,
+                'document' => $cleanDoc,
+                'document_type' => $documentType,
+                'birth_date' => ! empty($validated['birth_date']) ? $validated['birth_date'] : null,
+                'phone' => ! empty($validated['phone']) ? trim($validated['phone']) : null,
+                'email' => ! empty($validated['email']) ? trim($validated['email']) : null,
+            ];
+
+            if ($user->username === $oldAutoUsername && $cleanDoc !== $user->document) {
+                $userUpdate['username'] = $this->generateUniqueUsername('est_'.strtolower($cleanDoc), $user->id);
+            }
+
+            $user->update($userUpdate);
+
+            if ($guardianDoc !== null) {
+                if ($existingGuardianUser) {
+                    $guardianId = $existingGuardianUser->id;
+                } else {
+                    $guardianUser = User::create([
+                        'first_name' => $guardianFirst,
+                        'paternal_surname' => $guardianPat,
+                        'maternal_surname' => $guardianMat !== '' ? $guardianMat : null,
+                        'document' => $guardianDoc,
+                        'document_type' => DocumentType::DNI,
+                        'phone' => ! empty($validated['guardian_phone']) ? trim($validated['guardian_phone']) : null,
+                        'email' => ! empty($validated['guardian_email']) ? trim($validated['guardian_email']) : null,
+                        'username' => $this->generateUniqueUsername('apod_'.strtolower($guardianDoc)),
+                        'password' => bcrypt($guardianDoc),
+                    ]);
+                    $guardianId = $guardianUser->id;
+                }
+
+                $student->update(['guardian_id' => $guardianId]);
+            } else {
+                $student->update(['guardian_id' => null]);
+            }
+        });
+
+        $user->refresh();
+
         return back()->with('success', "Datos del alumno {$user->full_name} actualizados exitosamente.");
+    }
+
+    /**
+     * Valida si el personal staff tiene nivel de Secretaría o superior (Nivel 2+) para gestionar alumnos.
+     */
+    protected function canManageStudents(?Staff $staff): bool
+    {
+        return (bool) ($staff && ($staff->isAdmin() || $staff->isCoordinador() || $staff->isSecretaria()));
+    }
+
+    /**
+     * Verifica si el personal staff puede acceder/editar la ficha de un alumno según su sede.
+     */
+    protected function canAccessStudent(?Staff $staff, Student $student): bool
+    {
+        if (! $staff) {
+            return false;
+        }
+
+        if ($staff->isAdmin()) {
+            return true;
+        }
+
+        if ($staff->branch_id === null) {
+            return false;
+        }
+
+        $branchId = $staff->branch_id;
+
+        if ($student->enrollments()->whereHas('scheduledCourse', fn ($q) => $q->withTrashed()->where('branch_id', $branchId))->exists()) {
+            return true;
+        }
+
+        if ($student->studentCareers()->where('branch_id', $branchId)->exists()) {
+            return true;
+        }
+
+        // Si el alumno aún no tiene matrículas ni carreras asignadas (recién registrado), es accesible
+        return ! $student->enrollments()->exists() && ! $student->studentCareers()->exists();
+    }
+
+    /**
+     * Genera un username único (incluyendo usuarios soft-deleted) para evitar colisiones SQL.
+     */
+    protected function generateUniqueUsername(string $baseUsername, ?int $ignoreUserId = null): string
+    {
+        $candidate = $baseUsername;
+        $suffix = 1;
+
+        while (User::withTrashed()
+            ->where('username', $candidate)
+            ->when($ignoreUserId !== null, fn ($q) => $q->where('id', '!=', $ignoreUserId))
+            ->exists()) {
+            $candidate = $baseUsername.'_'.$suffix;
+            $suffix++;
+        }
+
+        return $candidate;
     }
 
     /**

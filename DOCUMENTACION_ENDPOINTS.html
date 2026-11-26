@@ -1708,10 +1708,10 @@
     <div class="group-card">
       <div class="group-head">
         <div>
-          <h3>Endpoint Principal 6: Matrículas y Alumnos (<code>/admin/matriculas</code>, <code>/admin/alumnos</code>, <code>/admin/estudiantes/buscar-dni</code>)</h3>
+          <h3>Endpoint Principal 6: Matrículas y Alumnos (<code>/admin/matriculas</code>, <code>/admin/alumnos</code>)</h3>
           <div class="g-sub">Controlador: <code>ScheduledCourseController</code> &bull; Vistas: <code>Admin/Matriculas.vue</code> + <code>MatriculasView.vue</code> + <code>AperturasView.vue</code></div>
         </div>
-        <span class="badge b-crit">MÁXIMO RIESGO: Seguridad PII + Columna notes ausente + Error 500</span>
+        <span class="badge b-ok">Unificado en /admin/alumnos &bull; Transacciones, Aforo, Jerarquía y Seguridad PII</span>
       </div>
 
       <!-- GET /admin/matriculas & GET /admin/alumnos -->
@@ -1872,7 +1872,7 @@
       </div>
 
       <!-- POST /admin/alumnos -->
-      <div class="variant v-crit" data-status="crit" data-method="POST">
+      <div class="variant v-ok" data-status="ok" data-method="POST">
         <div class="v-top">
           <div class="v-route">
             <span class="m-badge m-post">POST</span>
@@ -1881,16 +1881,14 @@
             <span class="v-action">ScheduledCourseController@storeStudent</span>
           </div>
           <div class="v-badges">
-            <span class="badge b-bug">Crea User huérfano si falla apoderado</span>
-            <span class="badge b-crit">Sin check de cargo/nivel</span>
-            <span class="badge b-crit">Secuestro vía guardian_document</span>
+            <span class="badge b-ok">Auth: Nivel 2+ (Secre / Coord / Admin)</span>
+            <span class="badge b-ok">DB::transaction + Apoderado Seguro</span>
           </div>
         </div>
-        <p class="v-desc">Registra un nuevo estudiante y opcionalmente su apoderado.</p>
+        <p class="v-desc">Registra un nuevo estudiante y opcionalmente su apoderado dentro de <code>DB::transaction()</code>. Prevalida todos los campos antes de escribir, soporta <code>document_type</code> y vincula apoderados sin sobreescribir usuarios existentes ni crear filas falsas en <code>students</code>.</p>
         <div class="perm-box">
-          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-red">Solo <code>if (!$staff)</code> — Cualquier cargo (incluso Recepción) puede crear!</span></div></div>
-          <div class="perm-item"><div class="p-lbl">Permiso Esperado</div><div class="p-val">Nivel 2–4 (Secretaría, Coordinación, Dirección)</div></div>
-          <div class="perm-item"><div class="p-lbl">Transacción BD</div><div class="p-val"><span class="hl-red">AUSENTE — Error de apoderado deja <code>User</code> huérfano</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Nivel 2–4 (<code>isAdmin() || isCoordinador() || isSecretaria()</code> — Recepción: 403)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Integridad</div><div class="p-val">Verifica <code>withTrashed()</code> para evitar Error 500 y genera <code>username</code> único</div></div>
         </div>
         <div class="tbl-wrap">
           <table>
@@ -1899,10 +1897,10 @@
               <tr><td><code>first_name</code></td><td>Body</td><td>string</td><td><strong>Sí</strong></td><td><code>required|string|max:100</code></td></tr>
               <tr><td><code>paternal_surname</code></td><td>Body</td><td>string</td><td><strong>Sí</strong></td><td><code>required|string|max:100</code></td></tr>
               <tr><td><code>maternal_surname</code></td><td>Body</td><td>string</td><td>No</td><td><code>nullable|string|max:100</code></td></tr>
-              <tr class="row-orange"><td><code>document</code></td><td>Body</td><td>string</td><td><strong>Sí</strong></td><td><code>required|string|regex:/^[0-9]{8}$/</code> (no soporta CE/Pasaporte ni <code>withTrashed</code> → Error 500 si soft-deleted)</td></tr>
+              <tr><td><code>document_type</code></td><td>Body</td><td>enum</td><td>No</td><td><code>DocumentType</code> (<code>dni|ce|pasaporte|ruc</code>, default: <code>dni</code>)</td></tr>
+              <tr><td><code>document</code></td><td>Body</td><td>string</td><td><strong>Sí</strong></td><td>8 dígitos si es <code>dni</code>; alfanumérico <code>max:20</code> para CE/Pasaporte/RUC (valida <code>withTrashed</code>)</td></tr>
               <tr><td><code>birth_date</code>, <code>phone</code>, <code>email</code></td><td>Body</td><td>date/string</td><td>No</td><td><code>nullable</code> (<code>email</code> validado)</td></tr>
-              <tr class="row-red"><td><code>has_guardian</code> + <code>guardian_*</code></td><td>Body</td><td>bool/string</td><td>No</td><td><code>guardian_document</code> exige 8 dígitos. <span class="hl-red">Sobreescribe datos de cualquier <code>User</code> existente con ese DNI!</span></td></tr>
-              <tr class="row-blue"><td><code>document_type</code> / <code>branch_id</code></td><td><span class="hl-blue">FALTANTES</span></td><td>enum / int</td><td>—</td><td>Siempre fija <code>DocumentType::DNI</code>; el alumno no queda asignado a ninguna sede en BD.</td></tr>
+              <tr><td><code>has_guardian</code> + <code>guardian_*</code></td><td>Body</td><td>bool/string</td><td>No</td><td>Prevalidado antes de insertar; si el DNI ya existe en <code>users</code>, vincula sin sobreescribir ni crear registro en <code>students</code></td></tr>
             </tbody>
           </table>
         </div>
@@ -1913,6 +1911,7 @@
   "first_name": "Renzo",
   "paternal_surname": "Palacios",
   "maternal_surname": "Rios",
+  "document_type": "dni",
   "document": "71829304",
   "birth_date": "2005-06-15",
   "phone": "987123456",
@@ -1926,14 +1925,13 @@
   "guardian_email": "elena@gmail.com"
 }</pre></div>
             <div class="io-col"><h4>Response</h4><pre>// Éxito: HTTP 302 Redirect Back + flash success
-// ⚠️ Si has_guardian=true y falta guardian_first_name:
-// Devuelve error 302 PERO el User del estudiante YA FUE INSERTADO en BD!</pre></div>
+// Recepción o no-staff: HTTP 403</pre></div>
           </div>
         </details>
       </div>
 
       <!-- PUT /admin/alumnos/{student} -->
-      <div class="variant v-crit" data-status="crit" data-method="PUT">
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
         <div class="v-top">
           <div class="v-route">
             <span class="m-badge m-put">PUT</span>
@@ -1942,45 +1940,42 @@
             <span class="v-action">ScheduledCourseController@updateStudent</span>
           </div>
           <div class="v-badges">
-            <span class="badge b-crit">Sin check cargo ni sede (IDOR)</span>
-            <span class="badge b-bug">Sin DB::transaction</span>
-            <span class="badge b-crit">Secuestro vía guardian_document</span>
+            <span class="badge b-ok">Auth: Nivel 2+ y Alcance de Sede</span>
+            <span class="badge b-ok">DB::transaction + Sync username</span>
           </div>
         </div>
-        <p class="v-desc">Actualiza ficha de un estudiante y asigna/actualiza/desvincula su apoderado.</p>
+        <p class="v-desc">Actualiza ficha de un estudiante y asigna/desvincula su apoderado dentro de <code>DB::transaction()</code>. Bloquea edición cruzada entre sedes (anti-IDOR) y sincroniza el <code>username</code> automático si cambia el documento.</p>
         <div class="perm-box">
-          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-red">Solo <code>if (!$staff)</code> — Sin check de cargo ni de sede!</span></div></div>
-          <div class="perm-item"><div class="p-lbl">Parámetros</div><div class="p-val">Path <code>{student}</code> + mismo Body que <code>POST /admin/alumnos</code> (UI también envía <code>id</code> ignorado)</div></div>
-          <div class="perm-item"><div class="p-lbl">Ruta Faltante</div><div class="p-val"><span class="hl-blue">No existe <code>DELETE /admin/alumnos/{student}</code></span></div></div>
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Nivel 2–4 + <code>canAccessStudent($staff, $student)</code> (403 a Recepción y a alumnos exclusivos de otra sede)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Parámetros</div><div class="p-val">Path <code>{student}</code> (<code>whereNumber</code>) + mismo Body que <code>POST /admin/alumnos</code></div></div>
+          <div class="perm-item"><div class="p-lbl">Ruta Pendiente</div><div class="p-val"><span class="hl-blue">No existe <code>DELETE /admin/alumnos/{student}</code></span></div></div>
         </div>
       </div>
 
-      <!-- GET /admin/estudiantes/buscar-dni -->
-      <div class="variant v-crit" data-status="crit" data-method="GET">
+      <!-- GET /admin/alumnos/buscar-dni -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
         <div class="v-top">
           <div class="v-route">
             <span class="m-badge m-get">GET</span>
-            <span class="v-uri">/admin/estudiantes/buscar-dni</span>
+            <span class="v-uri">/admin/alumnos/buscar-dni</span>
             <span class="v-name">admin.students.search</span>
             <span class="v-action">ScheduledCourseController@searchStudentByDni</span>
           </div>
           <div class="v-badges">
-            <span class="badge b-crit">0% AUTH CHECK (PII LEAK)</span>
-            <span class="badge b-bug">GET MUTA LA BASE DE DATOS</span>
-            <span class="badge b-crit">Sin Rate Limit</span>
+            <span class="badge b-ok">Auth: Staff (Nivel 1–4)</span>
+            <span class="badge b-ok">Solo Lectura + throttle:60,1</span>
           </div>
         </div>
-        <p class="v-desc">Endpoint JSON usado para autocompletar por DNI en registro de alumnos, apoderados y matrículas.</p>
+        <p class="v-desc">Endpoint JSON de solo lectura usado para autocompletar por documento en registro de alumnos, apoderados y matrículas. Nunca crea ni modifica registros en BD.</p>
         <div class="perm-box">
-          <div class="perm-item"><div class="p-lbl">Middleware Real</div><div class="p-val"><span class="hl-red">Solo <code>auth</code></span></div></div>
-          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-red">NINGUNA! Cualquier alumno/docente extrae PII de todo el instituto</span></div></div>
-          <div class="perm-item"><div class="p-lbl">Permiso Esperado</div><div class="p-val">Solo Staff (Nivel 1–4) + Rate Limit + Solo Lectura</div></div>
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Requiere <code>$staff</code> (HTTP 403 a no-staff) + rate-limit <code>throttle:60,1</code></span></div></div>
+          <div class="perm-item"><div class="p-lbl">Solo Lectura</div><div class="p-val">Sin efectos secundarios en BD (no convierte Staff/Docentes en <code>Student</code>)</div></div>
         </div>
         <div class="tbl-wrap">
           <table>
             <thead><tr><th>Parámetro</th><th>Ubicación</th><th>Tipo</th><th>Requerido</th><th>Reglas &amp; Notas</th></tr></thead>
             <tbody>
-              <tr><td><code>document</code></td><td>Query</td><td>string</td><td><strong>Sí</strong> (len ≥ 6)</td><td>Sin <code>$request-&gt;validate()</code>; si len &lt; 6 devuelve <code>{"found": false}</code></td></tr>
+              <tr><td><code>document</code></td><td>Query</td><td>string</td><td><strong>Sí</strong> (len ≥ 6)</td><td>Si len &lt; 6 devuelve <code>{"found": false}</code></td></tr>
               <tr><td><code>scheduled_course_id</code></td><td>Query</td><td>int</td><td>No</td><td>Verifica si ya está matriculado en esa apertura (<code>already_enrolled</code>)</td></tr>
             </tbody>
           </table>
@@ -1991,6 +1986,7 @@
             <div class="io-col"><h4>Response JSON (Encontrado — HTTP 200)</h4><pre>{
   "found": true,
   "document": "76543210",
+  "document_type": "dni",
   "full_name": "Diego Mendoza Salazar",
   "first_name": "Diego",
   "paternal_surname": "Mendoza",
@@ -2005,11 +2001,6 @@
   },
   "already_enrolled": false,
   "enrolled_course_ids": [3, 1]
-}</pre></div>
-            <div class="io-col"><h4>Efecto Secundario Peligroso (Líneas 708-711)</h4><pre>if (! $user->student) {
-    // ❌ MUTA LA BD EN UN GET!!
-    // Buscar el DNI del Director o un Docente lo inserta en `students`!
-    Student::firstOrCreate(['user_id' => $user->id]);
 }</pre></div>
           </div>
         </details>
@@ -2310,9 +2301,9 @@
             <td>Cubre restricción exclusiva Admin, auto-desvinculación al cambiar módulo o marcar taller y bloqueo durante aperturas vigentes o matrículas en curso.</td>
           </tr>
           <tr>
-            <td><code>ScheduledCourseTest.php</code> (31 tests)</td>
-            <td><code>GET /admin</code>, <code>GET /matriculas</code>, <code>GET /alumnos</code>, <code>POST/PUT/DELETE /cursos-aperturados</code>, <code>POST/PUT/DELETE /matriculas</code>, <code>POST/PUT /alumnos</code>, <code>GET /buscar-dni</code></td>
-            <td>Cubre aperturas multi-día/choques, aislamiento de alumnos por sede, persistencia de <code>notes</code>, aforo, re-matrícula limpia, protección de apoderado, jerarquía de estados y bloqueo por asistencias. Pendiente para fase Alumnos/Buscar-DNI: transacción en <code>storeStudent/updateStudent</code>, seguridad y no-mutación en <code>buscar-dni</code>.</td>
+            <td><code>ScheduledCourseTest.php</code> (34 tests)</td>
+            <td><code>GET /admin</code>, <code>GET /matriculas</code>, <code>GET /alumnos</code>, <code>GET /alumnos/buscar-dni</code>, <code>POST/PUT/DELETE /cursos-aperturados</code>, <code>POST/PUT/DELETE /matriculas</code>, <code>POST/PUT /alumnos</code></td>
+            <td>Cubre aperturas multi-día/choques, aislamiento de alumnos por sede, persistencia de <code>notes</code>, aforo, re-matrícula limpia, protección de apoderado, jerarquía de estados, bloqueo por asistencias, anti-IDOR en edición de alumnos, atomicidad y solo-lectura + 403 en <code>/admin/alumnos/buscar-dni</code>.</td>
           </tr>
           <tr class="row-purple">
             <td><strong>Asistencias</strong><br/><em>(Sin archivo de test)</em></td>

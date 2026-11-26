@@ -373,7 +373,7 @@ function handleStudentFormDniInput() {
         if (studentDniTimer) clearTimeout(studentDniTimer);
         studentDniTimer = setTimeout(async () => {
             try {
-                const res = await fetch(`/admin/estudiantes/buscar-dni?document=${encodeURIComponent(doc)}`);
+                const res = await fetch(`/admin/alumnos/buscar-dni?document=${encodeURIComponent(doc)}`);
                 const data = await res.json();
                 if (data.found) {
                     existingStudentDniName.value = data.full_name;
@@ -397,7 +397,7 @@ function handleGuardianFormDniInput() {
         if (guardianDniTimer) clearTimeout(guardianDniTimer);
         guardianDniTimer = setTimeout(async () => {
             try {
-                const res = await fetch(`/admin/estudiantes/buscar-dni?document=${encodeURIComponent(doc)}`);
+                const res = await fetch(`/admin/alumnos/buscar-dni?document=${encodeURIComponent(doc)}`);
                 const data = await res.json();
                 if (data.found) {
                     guardianFoundName.value = data.full_name;
@@ -636,7 +636,7 @@ async function searchStudentDni() {
     if (doc.length < 6) return;
     isSearchingDni.value = true;
     try {
-        const res = await fetch(`/admin/estudiantes/buscar-dni?document=${encodeURIComponent(doc)}`);
+        const res = await fetch(`/admin/alumnos/buscar-dni?document=${encodeURIComponent(doc)}`);
         const data = await res.json();
         if (data.found) {
             dniLookupStatus.value = 'found';

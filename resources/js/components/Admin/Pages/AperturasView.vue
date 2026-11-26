@@ -495,7 +495,7 @@ async function handleDniSearchAndEnroll() {
 
     quickSearching.value = true;
     try {
-        const res = await fetch(`/admin/estudiantes/buscar-dni?document=${cleanDoc}&scheduled_course_id=${sched.id}`, {
+        const res = await fetch(`/admin/alumnos/buscar-dni?document=${cleanDoc}&scheduled_course_id=${sched.id}`, {
             headers: { Accept: 'application/json' },
         });
         const data = await res.json();
@@ -569,7 +569,7 @@ function handleUnregisteredGuardianDniInput() {
         if (unregisteredGuardianDniTimer) clearTimeout(unregisteredGuardianDniTimer);
         unregisteredGuardianDniTimer = setTimeout(async () => {
             try {
-                const res = await fetch(`/admin/estudiantes/buscar-dni?document=${encodeURIComponent(doc)}`);
+                const res = await fetch(`/admin/alumnos/buscar-dni?document=${encodeURIComponent(doc)}`);
                 const data = await res.json();
                 if (data.found) {
                     unregisteredGuardianFoundName.value = data.full_name;
@@ -684,7 +684,7 @@ async function checkQuickModalDni() {
     quickModalSearching.value = true;
     try {
         const schedId = quickSelectedSched.value?.id || '';
-        const res = await fetch(`/admin/estudiantes/buscar-dni?document=${clean}&scheduled_course_id=${schedId}`, {
+        const res = await fetch(`/admin/alumnos/buscar-dni?document=${clean}&scheduled_course_id=${schedId}`, {
             headers: { Accept: 'application/json' },
         });
         const data = await res.json();
