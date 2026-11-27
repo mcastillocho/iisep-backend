@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">40</div><div class="lbl">Endpoints Registrados (39 web + /up)</div></div>
+      <div class="kpi k-green"><div class="num">46</div><div class="lbl">Endpoints Registrados (39 web + 6 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
-      <div class="kpi k-purple"><div class="num">10</div><div class="lbl">Botones / Formularios Sin Endpoint o Rotos</div></div>
-      <div class="kpi k-blue"><div class="num">8</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi"><div class="num">100%</div><div class="lbl">Asistencias en Mock (0% Backend)</div></div>
+      <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
+      <div class="kpi k-blue"><div class="num">7</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
+      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias Backend (API JSON + Resources)</div></div>
     </div>
   </div>
 </header>
@@ -448,14 +448,6 @@
         <p><span class="ref">BranchController.php:185-196</span></p>
       </div>
 
-      <!-- BD 6 -->
-      <div class="alert-card a-purple">
-        <h3><span class="badge b-btn">UI/BD-06</span> Módulo Asistencias 100% Mock + Esquema <code>attendances</code> Insuficiente</h3>
-        <p><code>GET /admin/asistencias</code> usa <code>Route::inertia()</code> sin controlador. Todos los botones y listas en <code>AsistenciasView.vue</code> operan sobre arrays falsos en memoria.</p>
-        <p><strong>Inconsistencia grave de BD:</strong> La UI requiere <strong>4 estados</strong> (<code>presente</code>, <code>tardanza</code>, <code>falta</code>, <code>justificado</code>) y <code>registered_at</code> (hora de marcación), pero la tabla <code>attendances</code> solo tiene <span class="hl-orange"><code>attended: boolean</code></span> (sin estado ni hora).</p>
-        <p><span class="ref">routes/web.php:63</span> <span class="ref">AsistenciasView.vue</span> <span class="ref">2026_09_28_000016_create_attendances_table.php</span></p>
-      </div>
-
       <!-- BD 7 -->
       <div class="alert-card a-blue">
         <h3><span class="badge b-warn">CONS-07</span> Catálogo Global manipulable por Coordinador de una sola sede</h3>
@@ -540,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 39 variantes (40 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 45 variantes (46 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (39)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (45)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2008,45 +2000,308 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- GRUPO 7: ASISTENCIAS                                         -->
+    <!-- GRUPO 7: ASISTENCIAS (VISTA + API JSON)                      -->
     <!-- ============================================================ -->
     <div class="group-card">
       <div class="group-head">
         <div>
-          <h3>Endpoint Principal 7: Asistencias y Sesiones (<code>/admin/asistencias</code>)</h3>
-          <div class="g-sub">Controlador: <span class="hl-purple">NO EXISTE (<code>Route::inertia</code>)</span> &bull; Vista: <code>Admin/Asistencias.vue</code> + <code>AsistenciasView.vue</code></div>
+          <h3>Endpoint Principal 7: Asistencias y Sesiones (<code>/admin/asistencias</code> + <code>/api/admin/asistencias/*</code>)</h3>
+          <div class="g-sub">Controlador: <code>AttendanceController</code> &bull; Resources: <code>AttendanceResource</code>, <code>AttendanceSessionResource</code>, <code>AttendanceStudentLookupResource</code> &bull; Esquema: <code>enum_attendance_status</code> + <code>registered_at</code> + <code>registered_by</code> + índice único parcial <code>uq_daily_attendance</code></div>
         </div>
-        <span class="badge b-btn">100% MOCK — 0% CONECTADO A BD</span>
+        <span class="badge b-ok">API JSON + JsonResources + Select/With Estricto</span>
       </div>
 
-      <div class="variant v-miss" data-status="miss" data-method="GET">
+      <!-- GET /admin/asistencias -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
         <div class="v-top">
           <div class="v-route">
             <span class="m-badge m-get">GET</span>
             <span class="v-uri">/admin/asistencias</span>
             <span class="v-name">admin.asistencias</span>
-            <span class="v-action">Route::inertia → Admin/Asistencias.vue</span>
+            <span class="v-action">AttendanceController@page</span>
           </div>
           <div class="v-badges">
-            <span class="badge b-btn">100% Datos Mock</span>
-            <span class="badge b-crit">Sin check isStaff()</span>
-            <span class="badge b-bug">Tabla attendances incompatible</span>
+            <span class="badge b-ok">Auth: Staff Nivel 1–4</span>
+            <span class="badge b-ok">Sedes Activas Filtradas</span>
           </div>
         </div>
-        <p class="v-desc">Renderiza la interfaz de control de asistencia por DNI y pase de lista, pero <strong>NO consulta PostgreSQL ni persiste ningún dato</strong>.</p>
+        <p class="v-desc">Renderiza la página <code>Admin/Asistencias.vue</code> enviando únicamente las sedes activas permitidas al usuario (<code>id, name, code</code>).</p>
         <div class="perm-box">
-          <div class="perm-item"><div class="p-lbl">Middleware Real</div><div class="p-val"><span class="hl-red">Solo <code>auth</code></span></div></div>
-          <div class="perm-item"><div class="p-lbl">Endpoints de Escritura</div><div class="p-val"><span class="hl-purple">NO EXISTEN (0 POST / 0 PUT / 0 GET de sesiones)</span></div></div>
-          <div class="perm-item"><div class="p-lbl">Permiso Esperado</div><div class="p-val">Staff Nivel 1–4 (Recepción+) y Docentes (en sus cursos)</div></div>
+          <div class="perm-item"><div class="p-lbl">Middleware</div><div class="p-val"><code>auth</code></div></div>
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Requiere <code>$staff</code> (HTTP 403 a no-staff). Admin ve todas las sedes activas; personal de sede solo la suya.</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Props Inertia</div><div class="p-val"><code>branches: [{ id, name, code }]</code></div></div>
         </div>
-        <div class="findings f-purple">
-          <div class="findings-title">Brechas Críticas de Arquitectura &amp; Esquema BD</div>
-          <ul>
-            <li><strong>Botones desconectados:</strong> "Buscar Alumno", "Marcar Presente", "Tardanza", "Autorizar y Marcar Asistencia", "Tomar Lista", "Marcar Todos Presentes", "Guardar Registro de Asistencia" solo editan variables reactivas en memoria.</li>
-            <li><strong>Sedes hardcodeadas:</strong> <code>Admin/Asistencias.vue:13-16</code> solo define Comas (id:1) y Puente Piedra (id:2) en código fijo.</li>
-            <li><strong>Bug de navegación:</strong> <code>Admin/Asistencias.vue:50-51</code> redirige el clic en "Apertura de Cursos" a <code>/admin/matriculas</code> en lugar de <code>/admin/matriculas?tab=aperturas</code>.</li>
-            <li><strong>Desfase de BD (<code>attendances</code>):</strong> La tabla solo tiene <code>attended: boolean</code>, mientras la UI exige 4 estados (<code>presente | tardanza | falta | justificado</code>) y <code>registered_at</code> (hora). Se requiere migración antes de crear <code>AttendanceController</code>.</li>
-          </ul>
+      </div>
+
+      <!-- GET /api/admin/asistencias/sesiones -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/asistencias/sesiones</span>
+            <span class="v-name">api.admin.attendances.sessions</span>
+            <span class="v-action">AttendanceController@sessions</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">AttendanceSessionResource</span>
+            <span class="badge b-ok">Alcance por Sede</span>
+          </div>
+        </div>
+        <p class="v-desc">Lista en JSON las sesiones vigentes (<code>start_date &lt;= date &lt;= end_date</code>) con su resumen de estados y nómina (matriculados + asistencias cruzadas) usando <code>select()</code> y <code>with()</code> estrictos. Ordena sesiones en curso primero, luego las de hoy y por hora de inicio.</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Staff Nivel 1–4 (Recepción a Admin). Si personal de sede pide otro <code>branch_id</code>, retorna HTTP 403.</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Zona Horaria</div><div class="p-val"><code>America/Lima</code> (default <code>date = hoy</code>)</div></div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Parámetro</th><th>Ubicación</th><th>Tipo</th><th>Requerido</th><th>Reglas &amp; Notas</th></tr></thead>
+            <tbody>
+              <tr><td><code>date</code></td><td>Query</td><td>string</td><td>No</td><td><code>date_format:Y-m-d</code> (default: fecha actual Lima)</td></tr>
+              <tr><td><code>branch_id</code></td><td>Query</td><td>int</td><td>No</td><td>Sede activa (<code>exists whereNull deleted_at &amp; is_active=true</code>; forzado a sede propia si no es Admin)</td></tr>
+              <tr><td><code>status</code></td><td>Query</td><td>string</td><td>No</td><td><code>all</code> | <code>en_curso</code> | <code>hoy</code> (default: <code>all</code>)</td></tr>
+              <tr><td><code>search</code></td><td>Query</td><td>string</td><td>No</td><td><code>max:120</code> — Busca en curso, módulo, docente y aula</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <details>
+          <summary>Estructura de Datos (Response JSON)</summary>
+          <div class="io-grid">
+            <div class="io-col"><h4>Response JSON (HTTP 200)</h4><pre>{
+  "date": "2026-11-26",
+  "data": [
+    {
+      "id": 12,
+      "course_id": 4,
+      "course_name": "Ensamblaje PC",
+      "career_name": "Soporte Técnico",
+      "module_name": "Módulo Hardware",
+      "branch_id": 1,
+      "branch_name": "Sede Comas",
+      "classroom_id": 2,
+      "classroom_name": "Lab Comas 1",
+      "teacher_name": "Carlos Mendoza Doc",
+      "date": "2026-11-26",
+      "day_of_week": "Jueves",
+      "start_time": "09:00",
+      "end_time": "12:00",
+      "time_range": "09:00 - 12:00",
+      "is_currently_active": true,
+      "is_today": true,
+      "is_past": false,
+      "summary": { "total": 1, "presente": 1, "tardanza": 0, "falta": 0, "justificado": 0 },
+      "students": [
+        {
+          "attendance_id": 51,
+          "student_id": 7,
+          "full_name": "Ana Torres Alu",
+          "document_number": "70002222",
+          "career_name": "Soporte Técnico",
+          "is_cross_attendance": false,
+          "origin_scheduled_course_id": null,
+          "origin_course_name": null,
+          "status": "presente",
+          "registered_at": "09:05",
+          "notes": null
+        }
+      ]
+    }
+  ]
+}</pre></div>
+          </div>
+        </details>
+      </div>
+
+      <!-- GET /api/admin/asistencias/sesiones/{scheduledCourse} -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/asistencias/sesiones/{scheduledCourse}</span>
+            <span class="v-name">api.admin.attendances.roster</span>
+            <span class="v-action">AttendanceController@roster</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Staff Sede / Admin</span>
+          </div>
+        </div>
+        <p class="v-desc">Devuelve en JSON el detalle y nómina completa de una sesión específica para una fecha determinada (<code>?date=YYYY-MM-DD</code>).</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green"><code>isAdmin()</code> o <code>$staff-&gt;branch_id === $scheduledCourse-&gt;branch_id</code> (403 otra sede)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Parámetros</div><div class="p-val">Path <code>{scheduledCourse}</code> (<code>whereNumber</code>) + Query opcional <code>?date</code></div></div>
+        </div>
+      </div>
+
+      <!-- GET /api/admin/asistencias/buscar-dni -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/asistencias/buscar-dni</span>
+            <span class="v-name">api.admin.attendances.search-student</span>
+            <span class="v-action">AttendanceController@searchByDni</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Solo Lectura + throttle:60,1</span>
+          </div>
+        </div>
+        <p class="v-desc">Busca un estudiante por documento (sin mutar BD) y devuelve sus matrículas vigentes en todas las sedes activas (para habilitar asistencia cruzada entre turnos o sedes) junto a sus asistencias registradas en la fecha consultada.</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Staff Nivel 1–4 + <code>throttle:60,1</code> (403 a no-staff)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Parámetros</div><div class="p-val">Query <code>?document</code> (req, 6..20 chars) + <code>?date</code> (opc, <code>Y-m-d</code>)</div></div>
+        </div>
+        <details>
+          <summary>Estructura de Datos (Response JSON)</summary>
+          <div class="io-grid">
+            <div class="io-col"><h4>Response JSON (HTTP 200)</h4><pre>{
+  "found": true,
+  "date": "2026-11-26",
+  "data": {
+    "student_id": 7,
+    "document": "71234567",
+    "document_type": "dni",
+    "full_name": "Carla Vega Alu",
+    "enrollments": [
+      {
+        "enrollment_id": 14,
+        "scheduled_course_id": 22,
+        "course_name": "Diseño Gráfico",
+        "module_name": null,
+        "career_name": null,
+        "branch_id": 2,
+        "branch_name": "Sede Puente Piedra",
+        "status": "activo"
+      }
+    ],
+    "attendances_on_date": [
+      {
+        "id": 60,
+        "scheduled_course_id": 22,
+        "student_id": 7,
+        "date": "2026-11-26",
+        "status": "presente",
+        "status_label": "Presente",
+        "registered_at": "11:15",
+        "registered_by": 3,
+        "is_cross_attendance": false,
+        "origin_scheduled_course_id": null,
+        "notes": null
+      }
+    ]
+  }
+}</pre></div>
+          </div>
+        </details>
+      </div>
+
+      <!-- POST /api/admin/asistencias -->
+      <div class="variant v-ok" data-status="ok" data-method="POST">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-post">POST</span>
+            <span class="v-uri">/api/admin/asistencias</span>
+            <span class="v-name">api.admin.attendances.store</span>
+            <span class="v-action">AttendanceController@store</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON (201 / 200 Upsert)</span>
+            <span class="badge b-ok">Asistencia Cruzada + Regularización</span>
+          </div>
+        </div>
+        <p class="v-desc">Registra (<code>201</code>) o actualiza (<code>200</code>) la asistencia individual de un estudiante en una sesión para hoy o fechas pasadas (<code>date &lt;= hoy Lima</code>). Soporta asistencia cruzada validando matrícula vigente en <code>origin_scheduled_course_id</code> (incluso de otra sede).</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Staff Nivel 1–4 de la sede de la sesión destino o Admin (403 otra sede)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Integridad</div><div class="p-val">Transacción atómica; rechaza fechas futuras (422) y alumnos sin matrícula ni curso de origen válido (422)</div></div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Parámetro</th><th>Ubicación</th><th>Tipo</th><th>Requerido</th><th>Reglas &amp; Notas</th></tr></thead>
+            <tbody>
+              <tr><td><code>scheduled_course_id</code></td><td>Body</td><td>int</td><td><strong>Sí</strong></td><td>Apertura activa destino (debe pertenecer a la sede del staff)</td></tr>
+              <tr><td><code>student_id</code></td><td>Body</td><td>int</td><td><strong>Sí</strong></td><td>Estudiante activo</td></tr>
+              <tr><td><code>date</code></td><td>Body</td><td>string</td><td>No</td><td><code>date_format:Y-m-d</code> y <code>before_or_equal:hoy</code> (default: hoy Lima)</td></tr>
+              <tr><td><code>status</code></td><td>Body</td><td>enum</td><td><strong>Sí</strong></td><td><code>presente</code> | <code>tardanza</code> | <code>falta</code> | <code>justificado</code></td></tr>
+              <tr><td><code>origin_scheduled_course_id</code></td><td>Body</td><td>int</td><td>Condicional</td><td>Obligatorio si no está matriculado en destino; el alumno debe tener matrícula vigente (<code>activo</code>/<code>preinscrito</code>) allí</td></tr>
+              <tr><td><code>notes</code></td><td>Body</td><td>string</td><td>No</td><td><code>nullable|string|max:500</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <details>
+          <summary>Estructura de Datos (Request &amp; Response JSON)</summary>
+          <div class="io-grid">
+            <div class="io-col"><h4>Request Body</h4><pre>{
+  "scheduled_course_id": 12,
+  "student_id": 7,
+  "date": "2026-11-26",
+  "status": "presente",
+  "origin_scheduled_course_id": 22,
+  "notes": "Recuperación de clase"
+}</pre></div>
+            <div class="io-col"><h4>Response JSON (HTTP 201 / 200)</h4><pre>{
+  "message": "Asistencia registrada correctamente.",
+  "data": {
+    "id": 61,
+    "scheduled_course_id": 12,
+    "student_id": 7,
+    "student_name": "Carla Vega Alu",
+    "student_document": "71234567",
+    "date": "2026-11-26",
+    "status": "presente",
+    "status_label": "Presente",
+    "registered_at": "10:45",
+    "registered_by": 3,
+    "is_cross_attendance": true,
+    "origin_scheduled_course_id": 22,
+    "origin_course_name": "Diseño Gráfico",
+    "notes": "Recuperación de clase"
+  }
+}</pre></div>
+          </div>
+        </details>
+      </div>
+
+      <!-- POST /api/admin/asistencias/nomina -->
+      <div class="variant v-ok" data-status="ok" data-method="POST">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-post">POST</span>
+            <span class="v-uri">/api/admin/asistencias/nomina</span>
+            <span class="v-name">api.admin.attendances.bulk</span>
+            <span class="v-action">AttendanceController@storeRoster</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON (Lote Atómico)</span>
+            <span class="badge b-ok">Sin N+1</span>
+          </div>
+        </div>
+        <p class="v-desc">Guarda en lote toda la nómina de asistencia de una sesión y fecha dentro de <code>DB::transaction()</code>, validando matrículas regulares y asistencias cruzadas en batch.</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Staff Nivel 1–4 de la sede destino o Admin (403 otra sede)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Body</div><div class="p-val"><code>scheduled_course_id</code>, <code>date?</code> (&lt;= hoy), <code>entries[{ student_id (distinct), status, origin_scheduled_course_id?, notes? }]</code></div></div>
+          <div class="perm-item"><div class="p-lbl">Response</div><div class="p-val"><code>{ message, saved_count, data: AttendanceResource[] }</code></div></div>
+        </div>
+      </div>
+
+      <!-- PUT /api/admin/asistencias/{attendance} -->
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-put">PUT</span>
+            <span class="v-uri">/api/admin/asistencias/{attendance}</span>
+            <span class="v-name">api.admin.attendances.update</span>
+            <span class="v-action">AttendanceController@update</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Staff Sede / Admin</span>
+          </div>
+        </div>
+        <p class="v-desc">Actualiza <code>status</code> y <code>notes</code> de una asistencia existente, refrescando <code>registered_by</code> y ajustando <code>registered_at</code> automáticamente según el estado.</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Staff Nivel 1–4 de la sede del curso o Admin (resuelve <code>branch_id</code> con <code>withTrashed()</code>; 403 otra sede)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Parámetros</div><div class="p-val">Path <code>{attendance}</code> (<code>whereNumber</code>) + Body <code>status</code> (req) y <code>notes</code> (opc)</div></div>
         </div>
       </div>
     </div>
@@ -2154,7 +2409,7 @@
   <section id="sec-faltantes">
     <div class="sec-header">
       <h2><span class="sec-num">5</span> Endpoints y Módulos Pendientes / Faltantes (Tablas BD ya creadas sin CRUD)</h2>
-      <span class="badge b-miss">9 áreas pendientes detectadas</span>
+      <span class="badge b-miss">7 áreas pendientes detectadas</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2168,20 +2423,8 @@
           </tr>
         </thead>
         <tbody>
-          <tr class="row-purple">
-            <td><strong>1. Control de Asistencias</strong><br/>Tabla: <code>attendances</code></td>
-            <td>
-              <code>GET /admin/asistencias</code> (Controlador real)<br/>
-              <code>GET /admin/asistencias/buscar-dni</code><br/>
-              <code>POST /admin/asistencias</code> (individual / cruzada)<br/>
-              <code>POST /admin/asistencias/nomina</code> (lote)<br/>
-              <code>PUT /admin/asistencias/{attendance}</code>
-            </td>
-            <td>Nivel 1+ (Recepción, Secre, Coord, Admin) + Docentes (en sus cursos)</td>
-            <td>La vista ya existe en mock al 100%, pero requiere primero <strong>migrar <code>attendances</code></strong> para agregar <code>status</code> (enum: presente/tardanza/falta/justificado), <code>registered_at</code> y hacer parcial el índice <code>uq_daily_attendance</code>.</td>
-          </tr>
           <tr class="row-blue">
-            <td><strong>2. Gestión de Docentes</strong><br/>Tabla: <code>teachers</code></td>
+            <td><strong>1. Gestión de Docentes</strong><br/>Tabla: <code>teachers</code></td>
             <td>
               <code>GET /admin/docentes</code><br/>
               <code>POST /admin/docentes</code><br/>
@@ -2257,7 +2500,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">6 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">7 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2305,10 +2548,10 @@
             <td><code>GET /admin</code>, <code>GET /matriculas</code>, <code>GET /alumnos</code>, <code>GET /alumnos/buscar-dni</code>, <code>POST/PUT/DELETE /cursos-aperturados</code>, <code>POST/PUT/DELETE /matriculas</code>, <code>POST/PUT /alumnos</code></td>
             <td>Cubre aperturas multi-día/choques, aislamiento de alumnos por sede, persistencia de <code>notes</code>, aforo, re-matrícula limpia, protección de apoderado, jerarquía de estados, bloqueo por asistencias, anti-IDOR en edición de alumnos, atomicidad y solo-lectura + 403 en <code>/admin/alumnos/buscar-dni</code>.</td>
           </tr>
-          <tr class="row-purple">
-            <td><strong>Asistencias</strong><br/><em>(Sin archivo de test)</em></td>
-            <td><span class="hl-purple">0% cobertura (Sin backend)</span></td>
-            <td>Pendiente de implementar controlador, migración y suite completa de tests.</td>
+          <tr>
+            <td><code>AttendanceTest.php</code> (6 tests)</td>
+            <td><code>GET /admin/asistencias</code>, <code>GET /api/admin/asistencias/sesiones</code>, <code>GET /sesiones/{id}</code>, <code>GET /buscar-dni</code>, <code>POST /api/admin/asistencias</code>, <code>POST /nomina</code>, <code>PUT /{attendance}</code></td>
+            <td>Cubre permisos por sede (Nivel 1–4 y bloqueo no-staff), filtros de sesiones/búsqueda/estado, solo-lectura en DNI, upsert individual, regularización pasada, rechazo de fecha futura, asistencia cruzada inter-sede, guardado atómico de nómina y edición.</td>
           </tr>
         </tbody>
       </table>

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Admin\AcademicOfferController;
+use App\Http\Controllers\Admin\AttendanceController;
 use App\Http\Controllers\Admin\BranchController;
 use App\Http\Controllers\Admin\CareerController;
 use App\Http\Controllers\Admin\ClassroomController;
@@ -68,5 +69,17 @@ Route::middleware(['auth'])->prefix('admin')->group(function (): void {
     Route::put('/aulas/{classroom}', [ClassroomController::class, 'update'])->whereNumber('classroom')->name('admin.classrooms.update');
     Route::delete('/aulas/{classroom}', [ClassroomController::class, 'destroy'])->whereNumber('classroom')->name('admin.classrooms.destroy');
 
-    Route::inertia('/asistencias', 'Admin/Asistencias')->name('admin.asistencias');
+    Route::get('/asistencias', [AttendanceController::class, 'page'])->name('admin.asistencias');
+});
+
+// API JSON del Panel Administrativo (Autenticación por sesión web)
+Route::middleware(['auth'])->prefix('api/admin/asistencias')->name('api.admin.attendances.')->group(function (): void {
+    Route::get('/sesiones', [AttendanceController::class, 'sessions'])->name('sessions');
+    Route::get('/sesiones/{scheduledCourse}', [AttendanceController::class, 'roster'])->whereNumber('scheduledCourse')->name('roster');
+    Route::get('/buscar-dni', [AttendanceController::class, 'searchByDni'])
+        ->middleware('throttle:60,1')
+        ->name('search-student');
+    Route::post('/', [AttendanceController::class, 'store'])->name('store');
+    Route::post('/nomina', [AttendanceController::class, 'storeRoster'])->name('bulk');
+    Route::put('/{attendance}', [AttendanceController::class, 'update'])->whereNumber('attendance')->name('update');
 });

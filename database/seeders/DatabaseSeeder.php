@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Enums\AttendanceStatus;
 use App\Enums\DayOfWeek;
 use App\Enums\DocumentType;
 use App\Enums\EnrollmentStatus;
@@ -1064,7 +1065,8 @@ class DatabaseSeeder extends Seeder
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentDiego->id,
             'date' => Carbon::parse('2026-10-05'),
-            'attended' => true,
+            'status' => AttendanceStatus::PRESENTE,
+            'registered_at' => Carbon::parse('2026-10-05 16:05:00', 'America/Lima'),
             'notes' => 'Puntual en laboratorio',
         ]);
 
@@ -1072,7 +1074,8 @@ class DatabaseSeeder extends Seeder
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentValeria->id,
             'date' => Carbon::parse('2026-10-05'),
-            'attended' => true,
+            'status' => AttendanceStatus::PRESENTE,
+            'registered_at' => Carbon::parse('2026-10-05 16:08:00', 'America/Lima'),
             'notes' => 'Puntual en laboratorio',
         ]);
 
@@ -1080,7 +1083,8 @@ class DatabaseSeeder extends Seeder
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentKevin->id,
             'date' => Carbon::parse('2026-10-05'),
-            'attended' => true,
+            'status' => AttendanceStatus::PRESENTE,
+            'registered_at' => Carbon::parse('2026-10-05 16:04:00', 'America/Lima'),
             'notes' => 'Puntual en laboratorio',
         ]);
 
@@ -1089,7 +1093,7 @@ class DatabaseSeeder extends Seeder
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentDiego->id,
             'date' => Carbon::parse('2026-10-07'),
-            'attended' => false,
+            'status' => AttendanceStatus::JUSTIFICADO,
             'notes' => 'Falta justificada por apoderado',
         ]);
 
@@ -1097,7 +1101,8 @@ class DatabaseSeeder extends Seeder
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentValeria->id,
             'date' => Carbon::parse('2026-10-07'),
-            'attended' => true,
+            'status' => AttendanceStatus::PRESENTE,
+            'registered_at' => Carbon::parse('2026-10-07 16:02:00', 'America/Lima'),
             'notes' => 'Práctica destacada',
         ]);
 
@@ -1105,7 +1110,8 @@ class DatabaseSeeder extends Seeder
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentKevin->id,
             'date' => Carbon::parse('2026-10-07'),
-            'attended' => true,
+            'status' => AttendanceStatus::PRESENTE,
+            'registered_at' => Carbon::parse('2026-10-07 16:06:00', 'America/Lima'),
             'notes' => 'Asistencia conforme',
         ]);
     }

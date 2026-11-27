@@ -26,6 +26,9 @@ return new class extends Migration
                 IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'enum_student_career_status') THEN
                     CREATE TYPE enum_student_career_status AS ENUM ('activo', 'egresado', 'titulado', 'en_reserva', 'retirado');
                 END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'enum_attendance_status') THEN
+                    CREATE TYPE enum_attendance_status AS ENUM ('presente', 'tardanza', 'falta', 'justificado');
+                END IF;
             END \$\$;");
         }
     }
@@ -36,6 +39,7 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::getDriverName() === 'pgsql') {
+            DB::statement('DROP TYPE IF EXISTS enum_attendance_status');
             DB::statement('DROP TYPE IF EXISTS enum_student_career_status');
             DB::statement('DROP TYPE IF EXISTS enum_enrollment_status');
             DB::statement('DROP TYPE IF EXISTS enum_day_of_week');

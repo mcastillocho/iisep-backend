@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\AttendanceStatus;
 use App\Enums\DayOfWeek;
 use App\Enums\DocumentType;
 use App\Enums\EnrollmentStatus;
@@ -901,7 +902,7 @@ test('cannot delete scheduled course if it has attendance records', function () 
         'scheduled_course_id' => $sc->id,
         'student_id' => $st->id,
         'date' => '2026-11-05',
-        'attended' => true,
+        'status' => AttendanceStatus::PRESENTE,
     ]);
 
     $this->actingAs($admin)->delete(route('admin.scheduled-courses.destroy', $sc))
@@ -1125,7 +1126,7 @@ test('cannot delete enrollment if student already has attendance records in that
         'scheduled_course_id' => $sc->id,
         'student_id' => $st->id,
         'date' => '2026-11-05',
-        'attended' => true,
+        'status' => AttendanceStatus::PRESENTE,
     ]);
 
     $this->actingAs($admin)->delete(route('admin.enrollments.destroy', $enr))

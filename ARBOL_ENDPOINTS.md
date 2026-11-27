@@ -170,17 +170,43 @@
 │   ├── 🔵 GET    /admin/alumnos/{student}           [PENDIENTE] Ficha individual (evitar cargar toda la BD en /admin/matriculas).
 │   └── 🔵 DELETE /admin/alumnos/{student}           [PENDIENTE] Baja lógica de alumno.
 │
-└── 📁 /admin/asistencias (Control de Asistencia — 🟣 100% MOCK / SIN CONTROLADOR)
-    ├── GET  /admin/asistencias                      🔴🟣 [auth — Route::inertia] Renderiza Admin/Asistencias.vue sin backend.
-    │   ├── 🟣 Botón "Buscar Alumno" (DNI)            — Busca en array falso en memoria (sin endpoint).
-    │   ├── 🟣 Botones "Presente / Tardanza / Autorizar Excepción" — Mutan array local, se pierde al recargar.
-    │   ├── 🟣 Botón "Tomar Lista" + "Marcar Todos" + "Guardar Registro" — Sin endpoint.
-    │   ├── 🟠 Link Sidebar "Apertura de Cursos" desde esta vista va a /admin/matriculas (falta ?tab=aperturas).
-    │   └── 🟠 Desfase BD: tabla attendances solo tiene attended:boolean (faltan status de 4 valores y registered_at).
-    ├── 🔵 GET  /admin/asistencias/buscar-dni        [PENDIENTE] Buscar alumno + sesiones activas/horarios del día.
-    ├── 🔵 POST /admin/asistencias                   [PENDIENTE] Registrar asistencia individual / tardanza / cruzada (origin_scheduled_course_id) / fecha pasada.
-    ├── 🔵 POST /admin/asistencias/nomina            [PENDIENTE] Guardar pase de lista completo en lote por sesión y fecha.
-    └── 🔵 PUT  /admin/asistencias/{attendance}      [PENDIENTE] Editar / regularizar asistencia registrada.
+├── 📁 /admin/asistencias (Vista Asistencias — AttendanceController@page)
+│   └── GET  /admin/asistencias                      🟢 [auth + Staff (Nivel 1–4)] Renderiza Admin/Asistencias.vue con sedes activas filtradas por alcance territorial (`branches[{id,name,code}]`).
+│       └── 🟣 UI pendiente: conectar AsistenciasView.vue con los endpoints JSON `/api/admin/asistencias/*` y corregir link Sidebar a `/admin/matriculas?tab=aperturas`.
+│
+└── 📁 /api/admin/asistencias (API JSON Asistencias — AttendanceController + JsonResources)
+    ├── GET  /api/admin/asistencias/sesiones         🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Lista sesiones activas para una fecha con resumen y nómina ligera (`AttendanceSessionResource`).
+    │   ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD (default: hoy America/Lima).
+    │   ├── ?branch_id           (query, int, opc)   — Sede activa (Admin libre; personal de sede bloqueado con 403 si solicita otra sede).
+    │   ├── ?status              (query, str, opc)   — `all` | `en_curso` | `hoy` (default: `all`).
+    │   ├── ?search              (query, str, opc)   — Filtro case-insensitive por curso, módulo, docente o aula (max:120).
+    │   └── ↳ Recibe JSON: `{ date, data: [{ id, course_id, course_name, career_name, module_name, branch_id, branch_name, classroom_id, classroom_name, teacher_name, date, day_of_week, start_time, end_time, time_range, is_currently_active, is_today, is_past, summary:{total,presente,tardanza,falta,justificado}, students:[...] }] }`.
+    ├── GET  /api/admin/asistencias/sesiones/{scheduledCourse} 🟢 [auth + Staff sede o Admin] Detalle y nómina de una sesión en una fecha (`whereNumber`).
+    │   ├── {scheduledCourse}    (path, int, req)    — ID de la apertura.
+    │   ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD (default: hoy Lima).
+    │   └── ↳ Recibe JSON: `{ date, data: AttendanceSessionResource }` (incluye alumnos matriculados y asistencias cruzadas).
+    ├── GET  /api/admin/asistencias/buscar-dni       🟢 [auth + Staff (Nivel 1–4) + throttle:60,1] Búsqueda JSON de solo lectura por documento (`AttendanceStudentLookupResource`).
+    │   ├── ?document            (query, str, req)   — Documento del estudiante (min:6, max:20).
+    │   ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD (default: hoy Lima).
+    │   └── ↳ Recibe JSON: `{ found, date, data: { student_id, document, document_type, full_name, enrollments:[...], attendances_on_date:[...] } | null }`.
+    ├── POST /api/admin/asistencias                  🟢 [auth + Staff sede destino o Admin] Registra (`201`) o actualiza (`200`) asistencia individual, tardanza, asistencia cruzada o regularización de fecha pasada.
+    │   ├── scheduled_course_id  (body, int, req)    — Apertura destino activa (debe pertenecer a la sede del staff).
+    │   ├── student_id           (body, int, req)    — Estudiante activo.
+    │   ├── date                 (body, date, opc)   — YYYY-MM-DD ≤ hoy Lima (default: hoy Lima).
+    │   ├── status               (body, enum, req)   — `presente` | `tardanza` | `falta` | `justificado`.
+    │   ├── origin_scheduled_course_id (body, int, cond) — Requerido si el alumno no está matriculado en destino (puede pertenecer a otro turno o sede).
+    │   ├── notes                (body, str, opc)    — Observaciones (max:500).
+    │   └── ↳ Recibe JSON: `{ message, data: AttendanceResource }` (HTTP 201 si crea, 200 si actualiza; persiste `registered_at` y `registered_by`).
+    ├── POST /api/admin/asistencias/nomina           🟢 [auth + Staff sede destino o Admin] Guarda pase de lista en lote dentro de `DB::transaction()`.
+    │   ├── scheduled_course_id  (body, int, req)    — Apertura destino activa.
+    │   ├── date                 (body, date, opc)   — YYYY-MM-DD ≤ hoy Lima (default: hoy Lima).
+    │   ├── entries[]            (body, array, req)  — Lista (`min:1`) de `{ student_id (distinct), status, origin_scheduled_course_id?, notes? }`.
+    │   └── ↳ Recibe JSON: `{ message, saved_count, data: AttendanceResource[] }`.
+    └── PUT  /api/admin/asistencias/{attendance}     🟢 [auth + Staff sede o Admin] Actualiza estado y notas de una asistencia registrada (`whereNumber`).
+        ├── {attendance}         (path, int, req)    — ID de la asistencia.
+        ├── status               (body, enum, req)   — `presente` | `tardanza` | `falta` | `justificado`.
+        ├── notes                (body, str, opc)    — Observaciones (max:500).
+        └── ↳ Recibe JSON: `{ message, data: AttendanceResource }`.
 ```
 
 ---
