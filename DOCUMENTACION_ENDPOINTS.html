@@ -2006,7 +2006,7 @@
       <div class="group-head">
         <div>
           <h3>Endpoint Principal 7: Asistencias y Sesiones (<code>/admin/asistencias</code> + <code>/api/admin/asistencias/*</code>)</h3>
-          <div class="g-sub">Controlador: <code>AttendanceController</code> &bull; Resources: <code>AttendanceResource</code>, <code>AttendanceSessionResource</code>, <code>AttendanceStudentLookupResource</code> &bull; Esquema: <code>enum_attendance_status</code> + <code>registered_at</code> + <code>registered_by</code> + índice único parcial <code>uq_daily_attendance</code></div>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> (<code>ForceJsonResponse</code> — siempre JSON en 401/403/404/422/500) &bull; Controladores: <code>Admin\AttendanceController@page</code> + <code>Api\Admin\AttendanceController</code> &bull; Resources: <code>AttendanceResource</code>, <code>AttendanceSessionResource</code>, <code>AttendanceStudentLookupResource</code></div>
         </div>
         <span class="badge b-ok">API JSON + JsonResources + Select/With Estricto</span>
       </div>
@@ -2549,9 +2549,9 @@
             <td>Cubre aperturas multi-día/choques, aislamiento de alumnos por sede, persistencia de <code>notes</code>, aforo, re-matrícula limpia, protección de apoderado, jerarquía de estados, bloqueo por asistencias, anti-IDOR en edición de alumnos, atomicidad y solo-lectura + 403 en <code>/admin/alumnos/buscar-dni</code>.</td>
           </tr>
           <tr>
-            <td><code>AttendanceTest.php</code> (6 tests)</td>
+            <td><code>AttendanceTest.php</code> (7 tests)</td>
             <td><code>GET /admin/asistencias</code>, <code>GET /api/admin/asistencias/sesiones</code>, <code>GET /sesiones/{id}</code>, <code>GET /buscar-dni</code>, <code>POST /api/admin/asistencias</code>, <code>POST /nomina</code>, <code>PUT /{attendance}</code></td>
-            <td>Cubre permisos por sede (Nivel 1–4 y bloqueo no-staff), filtros de sesiones/búsqueda/estado, solo-lectura en DNI, upsert individual, regularización pasada, rechazo de fecha futura, asistencia cruzada inter-sede, guardado atómico de nómina y edición.</td>
+            <td>Cubre permisos por sede (Nivel 1–4 y bloqueo no-staff), filtros de sesiones/búsqueda/estado, solo-lectura en DNI, upsert individual, regularización pasada, rechazo de fecha futura, asistencia cruzada inter-sede, guardado atómico de nómina, edición y contrato JSON estricto en 401/404/422 sin header <code>Accept</code>.</td>
           </tr>
         </tbody>
       </table>

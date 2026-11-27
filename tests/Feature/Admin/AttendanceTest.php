@@ -634,3 +634,27 @@ test('update api modifies status and notes and enforces branch scoping', functio
         Carbon::setTestNow();
     }
 });
+
+test('api routes always return json on 401, 404, and 422 even without accept json header', function () {
+    // 401 Unauthenticated sin header Accept: application/json (no debe redirigir 302 a /login)
+    $this->get('/api/admin/asistencias/sesiones')
+        ->assertUnauthorized()
+        ->assertHeader('content-type', 'application/json')
+        ->assertJsonStructure(['message']);
+
+    $admin = makeAttendanceStaff('att_admin_json', 'admin', null);
+
+    // 404 Not Found sin header Accept: application/json
+    $this->actingAs($admin)
+        ->get('/api/admin/asistencias/sesiones/999999')
+        ->assertNotFound()
+        ->assertHeader('content-type', 'application/json')
+        ->assertJsonStructure(['message']);
+
+    // 422 Validation Error sin header Accept: application/json (no debe redirigir 302)
+    $this->actingAs($admin)
+        ->post('/api/admin/asistencias', [])
+        ->assertUnprocessable()
+        ->assertHeader('content-type', 'application/json')
+        ->assertJsonValidationErrors(['scheduled_course_id', 'student_id', 'status']);
+});

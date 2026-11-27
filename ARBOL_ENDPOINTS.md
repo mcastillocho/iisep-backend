@@ -5,7 +5,7 @@
 ---
 
 ```text
-🌐 CETPRO IISEP (routes/web.php + bootstrap/app.php)
+🌐 CETPRO IISEP (routes/web.php + routes/api.php + bootstrap/app.php)
 │
 ├── 📁 / (Público y Salud)
 │   ├── GET  /up                                     🟢 [Público] Healthcheck nativo de Laravel (Docker/Nginx).
@@ -174,7 +174,7 @@
 │   └── GET  /admin/asistencias                      🟢 [auth + Staff (Nivel 1–4)] Renderiza Admin/Asistencias.vue con sedes activas filtradas por alcance territorial (`branches[{id,name,code}]`).
 │       └── 🟣 UI pendiente: conectar AsistenciasView.vue con los endpoints JSON `/api/admin/asistencias/*` y corregir link Sidebar a `/admin/matriculas?tab=aperturas`.
 │
-└── 📁 /api/admin/asistencias (API JSON Asistencias — AttendanceController + JsonResources)
+└── 📁 /api/admin/asistencias (API JSON Asistencias — routes/api.php + ForceJsonResponse + Api\Admin\AttendanceController + JsonResources)
     ├── GET  /api/admin/asistencias/sesiones         🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Lista sesiones activas para una fecha con resumen y nómina ligera (`AttendanceSessionResource`).
     │   ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD (default: hoy America/Lima).
     │   ├── ?branch_id           (query, int, opc)   — Sede activa (Admin libre; personal de sede bloqueado con 403 si solicita otra sede).
