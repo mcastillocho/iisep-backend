@@ -153,17 +153,14 @@ interface AuthUser {
 
 interface Props {
     branches: Branch[];
-    classrooms?: Classroom[];
     careers?: CareerOption[];
     courses?: CourseOption[];
     scheduledCourses?: ScheduledCourseItem[];
-    enrollments: EnrollmentRecord[];
     students?: StudentRecord[];
     selectedBranchId?: number | 'all';
 }
 
 const props = withDefaults(defineProps<Props>(), {
-    classrooms: () => [],
     careers: () => [],
     courses: () => [],
     scheduledCourses: () => [],

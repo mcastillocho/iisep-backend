@@ -42,8 +42,7 @@ app/
 
 resources/js/
 ├── lib/
-│   ├── api.ts                             # Cliente HTTP REST + useApiForm
-│   └── adminMappers.ts                    # Fetch y adaptación de datasets para Matrículas/Aperturas
+│   └── api.ts                             # Cliente HTTP REST + useApiForm
 ├── components/Admin/
 │   ├── Sidebar/
 │   │   ├── Sidebar.vue                    # Navegación lateral fija por frecuencia operativa

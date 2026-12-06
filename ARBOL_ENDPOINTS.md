@@ -36,7 +36,7 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, `404`, `422`, `500` sin cabecera `Accept: application/json`) y están listos para cambiar de `auth` (sesión web) a `auth:sanctum` en 1 línea.
 
 ```text
-🔌 API REST JSON (routes/api.php — 74 endpoints activos)
+🔌 API REST JSON (routes/api.php — 75 endpoints activos)
 │
 ├── 📁 /api/auth (Autenticación — Api\AuthController + ProfileResource)
 │   ├── POST /api/auth/login                         🟢 [público + throttle:20,1 + RateLimiter 5/min] Inicia sesión por `username` o `email`, regenera sesión y devuelve `{ message, redirect_to, user: ProfileResource }`. `422` credenciales inválidas / `429` límite excedido.
@@ -97,7 +97,8 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 │   ├── PUT    /api/admin/cursos-aperturados/{scheduledCourse} 🟢 [auth + Admin o Coord sede] Actualiza apertura/horarios; valida aforo y choques (`422`).
 │   └── DELETE /api/admin/cursos-aperturados/{scheduledCourse} 🟢 [auth + Admin o Coord sede] SoftDelete si no tiene matrículas ni asistencias (`422`).
 │
-├── 📁 /api/admin/matriculas (Api\Admin\EnrollmentController + EnrollmentResource)
+├── 📁 /api/admin/matriculas (Api\Admin\EnrollmentController + EnrollmentContextController + EnrollmentContextResource + EnrollmentResource)
+│   ├── GET    /api/admin/matriculas/contexto        🟢 [auth + Staff + sede] Contexto agregado en 1 JSON por pestaña (`?tab=inscripciones|aperturas`, `?scope=all|dynamic`, `?branch_id`). `inscripciones` devuelve `{ branches, careers, courses, scheduled_courses, students }`; `aperturas` devuelve `{ branches, classrooms, courses, teachers, scheduled_courses }`.
 │   ├── GET    /api/admin/matriculas                 🟢 [auth + Staff + sede] Lista matrículas (`?branch_id`, `?scheduled_course_id`, `?student_id`, `?status`, `?search`, `?per_page`).
 │   ├── GET    /api/admin/matriculas/{enrollment}    🟢 [auth + Staff sede o Admin] Detalle de matrícula con alumno, apoderado y `notes`.
 │   ├── POST   /api/admin/matriculas                 🟢 [auth + Jerarquía Sede (Secre/Coord/Admin)] Matricula por `student_id` o `student_document`, valida aforo, auto-vincula `student_career_id`, protege apoderado y reactiva tras retiro/anulación (`201`/`200`).
@@ -154,6 +155,6 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 ├── 🔵 Tokens API (Sanctum): cambiar `auth` → `auth:sanctum` si el frontend pasa a dominio/app independiente (los endpoints `/api/auth/login` y `/api/auth/logout` ya existen).
 ├── 🔵 Catálogo Público: GET /api/catalogo para alimentar Welcome.vue desde PostgreSQL en lugar de datos estáticos.
 ├── 🔵 Vistas Frontend con API ya lista: Docentes, Staff, Carreras de Estudiantes, Mi Perfil (/api/perfil) y panel de Sedes Inactivas.
-├── 🔵 Optimización de carga: endpoint agregador de lectura (BFF) para Matrículas/Aperturas y Oferta Académica + refresco selectivo.
+├── 🔵 Optimización de carga restante: endpoint agregador de lectura para Oferta Académica + micro-ajustes en SedesAulas/Index.
 └── 🔵 Portales por rol: /docente/* (mis cursos y asistencia) y /estudiante/* (horarios, notas y asistencias).
 ```

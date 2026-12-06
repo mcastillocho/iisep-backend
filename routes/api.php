@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Admin\AttendanceController;
 use App\Http\Controllers\Api\Admin\BranchController;
 use App\Http\Controllers\Api\Admin\CareerController;
 use App\Http\Controllers\Api\Admin\ClassroomController;
+use App\Http\Controllers\Api\Admin\EnrollmentContextController;
 use App\Http\Controllers\Api\Admin\EnrollmentController;
 use App\Http\Controllers\Api\Admin\ModuleController;
 use App\Http\Controllers\Api\Admin\ScheduledCourseController;
@@ -96,6 +97,7 @@ Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function
     });
 
     Route::prefix('matriculas')->name('enrollments.')->group(function (): void {
+        Route::get('/contexto', EnrollmentContextController::class)->name('context');
         Route::get('/', [EnrollmentController::class, 'index'])->name('index');
         Route::get('/{enrollment}', [EnrollmentController::class, 'show'])->whereNumber('enrollment')->name('show');
         Route::post('/', [EnrollmentController::class, 'store'])->name('store');

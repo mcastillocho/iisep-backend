@@ -465,11 +465,9 @@ function triggerToast(msg: string) {
                 <div v-if="activeMainTab === 'matriculas'">
                     <MatriculasView
                         :branches="branches"
-                        :classrooms="classrooms"
                         :careers="careers"
                         :courses="coursesList"
                         :scheduled-courses="scheduledCourses"
-                        :enrollments="enrollments"
                         :students="students"
                         :selected-branch-id="selectedBranchId"
                         @notify="triggerToast"
@@ -485,7 +483,6 @@ function triggerToast(msg: string) {
                         :courses="coursesList"
                         :teachers="teachers"
                         :scheduled-courses="scheduledCourses"
-                        :enrollments="enrollments"
                         :selected-branch-id="selectedBranchId"
                         @notify="triggerToast"
                         @refresh="refreshDashboard"

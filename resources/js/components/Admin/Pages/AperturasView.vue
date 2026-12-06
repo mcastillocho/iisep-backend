@@ -96,14 +96,12 @@ interface Props {
     courses: CourseOption[];
     teachers?: TeacherItem[];
     scheduledCourses?: ScheduledCourseItem[];
-    enrollments?: EnrollmentRecord[];
     selectedBranchId?: number | 'all';
 }
 
 const props = withDefaults(defineProps<Props>(), {
     teachers: () => [],
     scheduledCourses: () => [],
-    enrollments: () => [],
     selectedBranchId: 'all',
 });
 
@@ -388,12 +386,14 @@ function openEditScheduleCourseView(sched: ScheduledCourseItem) {
     scheduleForm.end_time = sched.end_time || '20:00';
 
     isEditingOrCreating.value = true;
+    void loadOpeningEnrollments(sched.id);
 }
 
 function closeScheduleCourseView() {
     isEditingOrCreating.value = false;
     editingScheduleCourseId.value = null;
     currentEditingSched.value = null;
+    enrolledStudentsInEditingCourse.value = [];
     scheduleForm.clearErrors();
 }
 
@@ -439,20 +439,60 @@ async function deleteScheduleCourse(sched: ScheduledCourseItem) {
 }
 
 // ========================================================
-// 2. LISTA DE ALUMNOS MATRICULADOS EN EL CURSO EDITADO
+// 2. LISTA DE ALUMNOS MATRICULADOS EN EL CURSO EDITADO (BAJO DEMANDA)
 // ========================================================
-const enrolledStudentsInEditingCourse = computed(() => {
-    if (!editingScheduleCourseId.value) return [];
-    return props.enrollments.filter(
-        (e) => e.scheduled_course_id === editingScheduleCourseId.value,
-    );
-});
+interface ApiEnrollmentItem {
+    id: number;
+    scheduled_course_id: number;
+    student_name?: string | null;
+    student_document?: string | null;
+    course_name?: string | null;
+    branch_name?: string | null;
+    enrollment_date: string;
+    status: EnrollmentStatus;
+    notes: string | null;
+}
+
+const enrolledStudentsInEditingCourse = ref<EnrollmentRecord[]>([]);
+const isLoadingEnrolledRoster = ref(false);
+
+async function loadOpeningEnrollments(scheduledCourseId: number) {
+    isLoadingEnrolledRoster.value = true;
+    try {
+        const res = await api.get<{ data: ApiEnrollmentItem[] }>(
+            '/api/admin/matriculas',
+            { scheduled_course_id: scheduledCourseId },
+        );
+        const sched = currentEditingSched.value;
+        enrolledStudentsInEditingCourse.value = (res.data ?? []).map((e) => ({
+            id: e.id,
+            scheduled_course_id: e.scheduled_course_id,
+            student_full_name: e.student_name ?? 'Estudiante',
+            student_document: e.student_document ?? '',
+            course_name: e.course_name ?? sched?.course_name ?? '',
+            module_name: null,
+            career_name: null,
+            branch_name: e.branch_name ?? sched?.branch_name ?? '',
+            classroom_name: sched?.classroom_name,
+            enrollment_date: e.enrollment_date,
+            status: e.status,
+            notes: e.notes ?? null,
+        }));
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err, 'No se pudo cargar el padrón de matriculados.'));
+    } finally {
+        isLoadingEnrolledRoster.value = false;
+    }
+}
 
 async function removeStudentFromCourse(enrollmentId: number, studentName: string) {
     if (!confirm(`¿Desea retirar la matrícula de "${studentName}" de este curso aperturado?`)) return;
     try {
         await api.delete(`/api/admin/matriculas/${enrollmentId}`);
         emit('notify', `Matrícula de ${studentName} retirada.`);
+        if (editingScheduleCourseId.value) {
+            await loadOpeningEnrollments(editingScheduleCourseId.value);
+        }
         emit('refresh');
     } catch (err) {
         emit('notify', getApiErrorMessage(err, 'No se pudo retirar la matrícula.'));
@@ -544,6 +584,7 @@ async function handleDniSearchAndEnroll() {
                 });
                 quickDni.value = '';
                 emit('notify', `Estudiante ${data.full_name} matriculado exitosamente.`);
+                await loadOpeningEnrollments(sched.id);
                 emit('refresh');
             } catch (err) {
                 emit('notify', getApiErrorMessage(err, 'No se pudo matricular al estudiante.'));
@@ -663,6 +704,9 @@ async function submitUnregisteredStudentEnrollment() {
         showUnregisteredStudentModal.value = false;
         quickDni.value = '';
         emit('notify', `Estudiante ${fullNamePreview} registrado y matriculado con éxito.`);
+        if (editingScheduleCourseId.value === sched.id) {
+            await loadOpeningEnrollments(sched.id);
+        }
         emit('refresh');
     } catch (err) {
         unregisteredErrorMsg.value = getApiErrorMessage(err, 'No se pudo registrar la matrícula.');

@@ -1,23 +1,33 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import AperturasView from '../../components/Admin/Pages/AperturasView.vue';
 import MatriculasView, {
     Branch,
     CareerOption,
     Classroom,
     CourseOption,
-    EnrollmentRecord,
     ScheduledCourseItem,
     StudentRecord,
     TeacherItem,
 } from '../../components/Admin/Pages/MatriculasView.vue';
 import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
-import { fetchAdminMatriculasDataset } from '../../lib/adminMappers';
-import { getApiErrorMessage } from '../../lib/api';
+import { api, getApiErrorMessage } from '../../lib/api';
 
 interface Props {
     initialTab?: 'inscripciones' | 'aperturas';
+}
+
+interface EnrollmentContextResponse {
+    tab: 'inscripciones' | 'aperturas';
+    scope: 'all' | 'dynamic';
+    branches?: Branch[];
+    careers?: CareerOption[];
+    classrooms?: Classroom[];
+    courses?: CourseOption[];
+    teachers?: TeacherItem[];
+    scheduled_courses: ScheduledCourseItem[];
+    students?: StudentRecord[];
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -30,33 +40,11 @@ const careers = ref<CareerOption[]>([]);
 const coursesList = ref<CourseOption[]>([]);
 const teachers = ref<TeacherItem[]>([]);
 const scheduledCourses = ref<ScheduledCourseItem[]>([]);
-const enrollments = ref<EnrollmentRecord[]>([]);
 const students = ref<StudentRecord[]>([]);
 const isLoadingApi = ref(false);
-
-async function loadFromApi() {
-    isLoadingApi.value = true;
-    try {
-        const dataset = await fetchAdminMatriculasDataset();
-        branches.value = dataset.branches;
-        classrooms.value = dataset.classrooms;
-        careers.value = dataset.careers;
-        coursesList.value = dataset.coursesList;
-        teachers.value = dataset.teachers;
-        scheduledCourses.value = dataset.scheduledCourses;
-        enrollments.value = dataset.enrollments;
-        students.value = dataset.students;
-    } catch (err) {
-        triggerToast(
-            getApiErrorMessage(err, 'No se pudieron cargar los datos de matrículas.'),
-        );
-    } finally {
-        isLoadingApi.value = false;
-    }
-}
-
-onMounted(() => {
-    void loadFromApi();
+const loadedTabCatalogs = ref<Record<'inscripciones' | 'aperturas', boolean>>({
+    inscripciones: false,
+    aperturas: false,
 });
 
 type CurricularTab = 'carreras' | 'modulos' | 'talleres';
@@ -70,6 +58,52 @@ const activeMainTab = ref<
     | 'asistencia'
     | 'resumen'
 >(props.initialTab === 'aperturas' ? 'aperturas' : 'matriculas');
+
+const currentContextTab = computed<'inscripciones' | 'aperturas'>(() =>
+    activeMainTab.value === 'aperturas' ? 'aperturas' : 'inscripciones',
+);
+
+async function loadFromApi(scope: 'all' | 'dynamic' = 'all') {
+    const tab = currentContextTab.value;
+    const effectiveScope = loadedTabCatalogs.value[tab] ? scope : 'all';
+
+    isLoadingApi.value = true;
+    try {
+        const res = await api.get<EnrollmentContextResponse>(
+            '/api/admin/matriculas/contexto',
+            {
+                tab,
+                scope: effectiveScope,
+            },
+        );
+
+        if (res.branches !== undefined) branches.value = res.branches;
+        if (res.careers !== undefined) careers.value = res.careers;
+        if (res.classrooms !== undefined) classrooms.value = res.classrooms;
+        if (res.courses !== undefined) coursesList.value = res.courses;
+        if (res.teachers !== undefined) teachers.value = res.teachers;
+        if (res.students !== undefined) students.value = res.students;
+        scheduledCourses.value = res.scheduled_courses ?? [];
+
+        if (effectiveScope === 'all') {
+            loadedTabCatalogs.value[tab] = true;
+        }
+    } catch (err) {
+        triggerToast(
+            getApiErrorMessage(err, 'No se pudieron cargar los datos de matrículas.'),
+        );
+    } finally {
+        isLoadingApi.value = false;
+    }
+}
+
+onMounted(() => {
+    void loadFromApi('all');
+});
+
+watch(currentContextTab, () => {
+    void loadFromApi('dynamic');
+});
 
 // Control de acceso territorial por Sede
 const page = usePage();
@@ -264,24 +298,21 @@ function triggerToast(message: string) {
                     :courses="coursesList"
                     :teachers="teachers"
                     :scheduled-courses="scheduledCourses"
-                    :enrollments="enrollments"
                     :selected-branch-id="selectedBranchId"
                     @notify="triggerToast"
-                    @refresh="loadFromApi"
+                    @refresh="loadFromApi('dynamic')"
                 />
 
                 <MatriculasView
                     v-else
                     :branches="branches"
-                    :classrooms="classrooms"
                     :careers="careers"
                     :courses="coursesList"
                     :scheduled-courses="scheduledCourses"
-                    :enrollments="enrollments"
                     :students="students"
                     v-model:selected-branch-id="selectedBranchId"
                     @notify="triggerToast"
-                    @refresh="loadFromApi"
+                    @refresh="loadFromApi('dynamic')"
                 />
             </main>
         </div>
