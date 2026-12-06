@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">96</div><div class="lbl">Endpoints Registrados (39 web + 56 API JSON + /up)</div></div>
+      <div class="kpi k-green"><div class="num">112</div><div class="lbl">Endpoints Registrados (39 web + 72 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
       <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
-      <div class="kpi k-blue"><div class="num">2</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi k-green"><div class="num">56</div><div class="lbl">Endpoints API REST JSON (routes/api.php)</div></div>
+      <div class="kpi k-blue"><div class="num">1</div><div class="lbl">Área Pendiente (Portales Docente / Estudiante)</div></div>
+      <div class="kpi k-green"><div class="num">72</div><div class="lbl">Endpoints API REST JSON (routes/api.php)</div></div>
     </div>
   </div>
 </header>
@@ -532,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 95 variantes (96 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 111 variantes (112 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (95)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (111)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2836,6 +2836,38 @@
       <div class="variant v-ok" data-status="ok" data-method="PUT"><div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/talleres/{course}</span><span class="v-name">api.admin.workshops.update</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">Actualiza curso/taller; permite cambio directo de módulo o tipo bloqueando (<code>422</code>) si tiene aperturas vigentes o matrículas activas.</p></div>
       <div class="variant v-ok" data-status="ok" data-method="DELETE"><div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/talleres/{course}</span><span class="v-name">api.admin.workshops.destroy</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">SoftDelete bloqueando (<code>422</code>) si tiene aperturas programadas.</p></div>
     </div>
+
+    <!-- ============================================================ -->
+    <!-- GRUPO 15: APERTURAS, MATRÍCULAS Y ALUMNOS (API REST JSON)    -->
+    <!-- ============================================================ -->
+    <div class="group-card">
+      <div class="group-head">
+        <div>
+          <h3>Endpoint Principal 15: Aperturas, Matrículas y Alumnos REST (<code>/api/admin/cursos-aperturados/*</code>, <code>/matriculas/*</code>, <code>/alumnos/*</code>)</h3>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> &bull; Controladores: <code>Api\Admin\ScheduledCourseController</code>, <code>EnrollmentController</code>, <code>StudentController</code> &bull; Resources: <code>ScheduledCourseResource</code>, <code>EnrollmentResource</code>, <code>StudentResource</code></div>
+        </div>
+        <span class="badge b-ok">Desacoplado en 3 Controladores REST + Ficha y Baja de Alumnos</span>
+      </div>
+
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/cursos-aperturados</span><span class="v-name">api.admin.scheduled-courses.index</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4 + Sede</span></div></div><p class="v-desc">Lista aperturas (<code>?branch_id</code>, <code>?course_id</code>, <code>?teacher_id</code>, <code>?status</code>, <code>?search</code>, <code>?per_page</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/cursos-aperturados/{scheduledCourse}</span><span class="v-name">api.admin.scheduled-courses.show</span></div><div class="v-badges"><span class="badge b-ok">Staff Sede / Admin</span></div></div><p class="v-desc">Detalle con horarios, aula, docente y <code>active_enrollments_count</code>.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="POST"><div class="v-top"><div class="v-route"><span class="m-badge m-post">POST</span><span class="v-uri">/api/admin/cursos-aperturados</span><span class="v-name">api.admin.scheduled-courses.store</span></div><div class="v-badges"><span class="badge b-ok">Admin / Coord Sede (201)</span></div></div><p class="v-desc">Crea apertura multi-día con <code>end_date</code> automático y detección de choques de aula y docente cross-branch.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="PUT"><div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/cursos-aperturados/{scheduledCourse}</span><span class="v-name">api.admin.scheduled-courses.update</span></div><div class="v-badges"><span class="badge b-ok">Admin / Coord Sede</span></div></div><p class="v-desc">Actualiza apertura y horarios en transacción; protege sede/curso y aforo si ya tiene matrículas.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="DELETE"><div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/cursos-aperturados/{scheduledCourse}</span><span class="v-name">api.admin.scheduled-courses.destroy</span></div><div class="v-badges"><span class="badge b-ok">Admin / Coord Sede</span></div></div><p class="v-desc">SoftDelete bloqueando (<code>422</code>) si tiene matrículas o asistencias.</p></div>
+
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/matriculas</span><span class="v-name">api.admin.enrollments.index</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4 + Sede</span></div></div><p class="v-desc">Lista matrículas (<code>?branch_id</code>, <code>?scheduled_course_id</code>, <code>?student_id</code>, <code>?status</code>, <code>?search</code>, <code>?per_page</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/matriculas/{enrollment}</span><span class="v-name">api.admin.enrollments.show</span></div><div class="v-badges"><span class="badge b-ok">Staff Sede / Admin</span></div></div><p class="v-desc">Detalle de matrícula con alumno, apoderado y <code>notes</code>.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="POST"><div class="v-top"><div class="v-route"><span class="m-badge m-post">POST</span><span class="v-uri">/api/admin/matriculas</span><span class="v-name">api.admin.enrollments.store</span></div><div class="v-badges"><span class="badge b-ok">Jerarquía Sede (201 / 200)</span></div></div><p class="v-desc">Matricula por <code>student_id</code> o <code>student_document</code>, valida aforo, auto-vincula <code>student_career_id</code>, protege apoderado y reactiva tras retiro/anulación.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="PUT"><div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/matriculas/{enrollment}/status</span><span class="v-name">api.admin.enrollments.status</span></div><div class="v-badges"><span class="badge b-ok">Jerarquía Sede + Aforo</span></div></div><p class="v-desc">Actualiza <code>status</code> y <code>notes</code> validando permisos sobre estado actual/destino y vacantes.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="DELETE"><div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/matriculas/{enrollment}</span><span class="v-name">api.admin.enrollments.destroy</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">SoftDelete bloqueando (<code>422</code>) si existen asistencias del estudiante en ese curso.</p></div>
+
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/alumnos</span><span class="v-name">api.admin.students.index</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4 + Sede</span></div></div><p class="v-desc">Lista alumnos filtrados por sede (<code>?branch_id</code>, <code>?search</code>, <code>?per_page</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/alumnos/buscar-dni</span><span class="v-name">api.admin.students.search</span></div><div class="v-badges"><span class="badge b-ok">Solo Lectura + throttle:60,1</span></div></div><p class="v-desc">Autocompletado por documento sin mutar BD.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/alumnos/{student}</span><span class="v-name">api.admin.students.show</span></div><div class="v-badges"><span class="badge b-ok">Ficha Individual + Anti-IDOR</span></div></div><p class="v-desc">Ficha completa con apoderado, <code>student_careers</code> y <code>enrollments</code>.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="POST"><div class="v-top"><div class="v-route"><span class="m-badge m-post">POST</span><span class="v-uri">/api/admin/alumnos</span><span class="v-name">api.admin.students.store</span></div><div class="v-badges"><span class="badge b-ok">Nivel 2+ (201)</span></div></div><p class="v-desc">Registra alumno y apoderado opcional en transacción con prevalidación atómica.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="PUT"><div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/alumnos/{student}</span><span class="v-name">api.admin.students.update</span></div><div class="v-badges"><span class="badge b-ok">Nivel 2+ + Anti-IDOR</span></div></div><p class="v-desc">Actualiza ficha y apoderado sincronizando <code>est_&lt;doc&gt;</code> si era autogenerado.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="DELETE"><div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/alumnos/{student}</span><span class="v-name">api.admin.students.destroy</span></div><div class="v-badges"><span class="badge b-ok">Coord Sede / Admin</span></div></div><p class="v-desc">Baja lógica solo del perfil <code>Student</code> bloqueando (<code>422</code>) si tiene matrículas vigentes o carreras activas/en reserva.</p></div>
+    </div>
   </section>
 
   <!-- ===================================================================== -->
@@ -2940,7 +2972,7 @@
   <section id="sec-faltantes">
     <div class="sec-header">
       <h2><span class="sec-num">5</span> Endpoints y Módulos Pendientes / Faltantes (Tablas BD ya creadas sin CRUD)</h2>
-      <span class="badge b-miss">2 áreas pendientes detectadas</span>
+      <span class="badge b-miss">1 área pendiente detectada</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2955,16 +2987,7 @@
         </thead>
         <tbody>
           <tr class="row-blue">
-            <td><strong>1. Ciclo de Vida de Alumnos</strong><br/>Tabla: <code>students</code></td>
-            <td>
-              <code>GET /admin/alumnos/{student}</code> (ficha individual)<br/>
-              <code>DELETE /admin/alumnos/{student}</code> (soft-delete)
-            </td>
-            <td>Nivel 2–4 (lectura), Nivel 3–4 (baja)</td>
-            <td>Hoy se cargan 100% de los alumnos y todas sus matrículas en una sola petición sin paginación, y no se puede archivar/eliminar un alumno creado por error.</td>
-          </tr>
-          <tr class="row-blue">
-            <td><strong>8. Portales Docente / Estudiante &amp; Constancias</strong></td>
+            <td><strong>1. Portales Docente / Estudiante &amp; Constancias</strong></td>
             <td>
               <code>/docente/*</code> (mis cursos, tomar lista)<br/>
               <code>/estudiante/*</code> (mis notas/asistencias/horario)<br/>
@@ -2984,7 +3007,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">17 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">20 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -3086,6 +3109,21 @@
             <td><code>Admin/WorkshopTest.php</code> (1 test integral REST)</td>
             <td><code>GET/POST/PUT/DELETE /api/admin/talleres/*</code></td>
             <td>Cubre filtros por tipo/módulo, auto-desvinculación al marcar taller o cambiar módulo, bloqueo estructural con aperturas vigentes/matrículas en curso y baja segura.</td>
+          </tr>
+          <tr>
+            <td><code>Admin/ScheduledCourseTest.php</code> (1 test integral REST)</td>
+            <td><code>GET/POST/PUT/DELETE /api/admin/cursos-aperturados/*</code></td>
+            <td>Cubre permisos Coord/Admin, <code>end_date</code> automático, choques de aula y docente cross-branch, bloqueo de reducción de aforo y baja con check de matrículas/asistencias.</td>
+          </tr>
+          <tr>
+            <td><code>Admin/EnrollmentTest.php</code> (1 test integral REST)</td>
+            <td><code>GET/POST/PUT/DELETE /api/admin/matriculas/*</code></td>
+            <td>Cubre jerarquía de estados, aforo, auto-vínculo <code>student_career_id</code>, protección de apoderado, reactivación limpia tras retiro y bloqueo de baja por asistencias.</td>
+          </tr>
+          <tr>
+            <td><code>Admin/StudentTest.php</code> (1 test integral REST)</td>
+            <td><code>GET/POST/PUT/DELETE /api/admin/alumnos/*</code> y <code>/buscar-dni</code></td>
+            <td>Cubre búsqueda solo-lectura, aislamiento por sede, anti-IDOR en ficha/edición, prevalidación atómica de apoderado, sync de <code>est_&lt;doc&gt;</code> y baja lógica segura.</td>
           </tr>
         </tbody>
       </table>

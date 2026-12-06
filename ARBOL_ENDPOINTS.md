@@ -213,6 +213,28 @@
 │   ├── PUT    /api/admin/talleres/{course}          🟢 [auth + SOLO Admin (Nivel 4)] Reasigna módulo o cambia tipo directamente; bloquea (`422`) cambios estructurales si hay aperturas vigentes o matrículas en curso.
 │   └── DELETE /api/admin/talleres/{course}          🟢 [auth + SOLO Admin (Nivel 4)] SoftDelete si no tiene `scheduled_courses` (`422`).
 │
+├── 📁 /api/admin/cursos-aperturados (API JSON Aperturas — routes/api.php + Api\Admin\ScheduledCourseController + ScheduledCourseResource)
+│   ├── GET    /api/admin/cursos-aperturados         🟢 [auth + Staff (Nivel 1–4) + sede] Lista aperturas (`?branch_id`, `?course_id`, `?teacher_id`, `?status=vigente|programado|finalizado`, `?search`, `?per_page`).
+│   ├── GET    /api/admin/cursos-aperturados/{scheduledCourse} 🟢 [auth + Staff sede o Admin] Detalle con horarios, aula, docente y `active_enrollments_count` (`whereNumber`).
+│   ├── POST   /api/admin/cursos-aperturados         🟢 [auth + Admin o Coord sede] Crea apertura multi-día en `DB::transaction()` (`end_date` automático, valida choques de aula y docente cross-branch). Devuelve `201`.
+│   ├── PUT    /api/admin/cursos-aperturados/{scheduledCourse} 🟢 [auth + Admin o Coord sede] Actualiza apertura/horarios; bloquea cambio de sede/curso o reducción de aforo por debajo de matrículas activas (`422`).
+│   └── DELETE /api/admin/cursos-aperturados/{scheduledCourse} 🟢 [auth + Admin o Coord sede] SoftDelete si no tiene `enrollments`, `attendances` u `originAttendances` (`422`).
+│
+├── 📁 /api/admin/matriculas (API JSON Matrículas — routes/api.php + Api\Admin\EnrollmentController + EnrollmentResource)
+│   ├── GET    /api/admin/matriculas                 🟢 [auth + Staff (Nivel 1–4) + sede] Lista matrículas (`?branch_id`, `?scheduled_course_id`, `?student_id`, `?status`, `?search`, `?per_page`).
+│   ├── GET    /api/admin/matriculas/{enrollment}    🟢 [auth + Staff sede o Admin] Detalle de matrícula con alumno, apoderado y `notes` (`whereNumber`).
+│   ├── POST   /api/admin/matriculas                 🟢 [auth + Jerarquía Sede (Secre/Coord/Admin)] Matricula por `student_id` o `student_document`, valida aforo, auto-vincula `student_career_id`, protege apoderado y reactiva tras retiro/anulación (`201`/`200`).
+│   ├── PUT    /api/admin/matriculas/{enrollment}/status 🟢 [auth + Jerarquía Sede] Cambia `status` y `notes` (valida aforo al reactivar vacante).
+│   └── DELETE /api/admin/matriculas/{enrollment}    🟢 [auth + SOLO Admin (Nivel 4)] SoftDelete bloqueando (`422`) si existen asistencias del alumno en ese curso.
+│
+├── 📁 /api/admin/alumnos (API JSON Alumnos — routes/api.php + Api\Admin\StudentController + StudentResource)
+│   ├── GET    /api/admin/alumnos                    🟢 [auth + Staff (Nivel 1–4) + sede] Lista alumnos filtrados por sede (`?branch_id`, `?search`, `?per_page`).
+│   ├── GET    /api/admin/alumnos/buscar-dni         🟢 [auth + Staff (Nivel 1–4) + throttle:60,1] Búsqueda de solo lectura (NUNCA muta BD).
+│   ├── GET    /api/admin/alumnos/{student}          🟢 [auth + Staff sede o Admin] Ficha individual completa con apoderado, `student_careers` y `enrollments` (anti-IDOR `403`).
+│   ├── POST   /api/admin/alumnos                    🟢 [auth + Nivel 2+ (Secre/Coord/Admin)] Registra alumno y apoderado en `DB::transaction()` sin huérfanos ni sobreescritura de `users`. Devuelve `201`.
+│   ├── PUT    /api/admin/alumnos/{student}          🟢 [auth + Nivel 2+ + anti-IDOR sede] Edita alumno y apoderado; sincroniza `est_<doc>` si era autogenerado.
+│   └── DELETE /api/admin/alumnos/{student}          🟢 [auth + Coord sede o Admin (Nivel 3–4)] Baja lógica solo de `Student` (bloquea `422` si tiene matrículas vigentes o carreras activas/en reserva).
+│
 ├── 📁 /api/admin/asistencias (API JSON Asistencias — routes/api.php + ForceJsonResponse + Api\Admin\AttendanceController + JsonResources)
 │   ├── GET  /api/admin/asistencias/sesiones         🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Lista sesiones activas para una fecha con resumen y nómina ligera (`AttendanceSessionResource`).
 │   │   ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD (default: hoy America/Lima).

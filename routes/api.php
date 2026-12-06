@@ -6,9 +6,12 @@ use App\Http\Controllers\Api\Admin\AttendanceController;
 use App\Http\Controllers\Api\Admin\BranchController;
 use App\Http\Controllers\Api\Admin\CareerController;
 use App\Http\Controllers\Api\Admin\ClassroomController;
+use App\Http\Controllers\Api\Admin\EnrollmentController;
 use App\Http\Controllers\Api\Admin\ModuleController;
+use App\Http\Controllers\Api\Admin\ScheduledCourseController;
 use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Admin\StudentCareerController;
+use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\TeacherController;
 use App\Http\Controllers\Api\Admin\WorkshopController;
 use App\Http\Controllers\Api\ProfileController;
@@ -71,6 +74,33 @@ Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function
         Route::post('/', [WorkshopController::class, 'store'])->name('store');
         Route::put('/{course}', [WorkshopController::class, 'update'])->whereNumber('course')->name('update');
         Route::delete('/{course}', [WorkshopController::class, 'destroy'])->whereNumber('course')->name('destroy');
+    });
+
+    Route::prefix('cursos-aperturados')->name('scheduled-courses.')->group(function (): void {
+        Route::get('/', [ScheduledCourseController::class, 'index'])->name('index');
+        Route::get('/{scheduledCourse}', [ScheduledCourseController::class, 'show'])->whereNumber('scheduledCourse')->name('show');
+        Route::post('/', [ScheduledCourseController::class, 'store'])->name('store');
+        Route::put('/{scheduledCourse}', [ScheduledCourseController::class, 'update'])->whereNumber('scheduledCourse')->name('update');
+        Route::delete('/{scheduledCourse}', [ScheduledCourseController::class, 'destroy'])->whereNumber('scheduledCourse')->name('destroy');
+    });
+
+    Route::prefix('matriculas')->name('enrollments.')->group(function (): void {
+        Route::get('/', [EnrollmentController::class, 'index'])->name('index');
+        Route::get('/{enrollment}', [EnrollmentController::class, 'show'])->whereNumber('enrollment')->name('show');
+        Route::post('/', [EnrollmentController::class, 'store'])->name('store');
+        Route::put('/{enrollment}/status', [EnrollmentController::class, 'updateStatus'])->whereNumber('enrollment')->name('status');
+        Route::delete('/{enrollment}', [EnrollmentController::class, 'destroy'])->whereNumber('enrollment')->name('destroy');
+    });
+
+    Route::prefix('alumnos')->name('students.')->group(function (): void {
+        Route::get('/', [StudentController::class, 'index'])->name('index');
+        Route::get('/buscar-dni', [StudentController::class, 'searchByDni'])
+            ->middleware('throttle:60,1')
+            ->name('search');
+        Route::get('/{student}', [StudentController::class, 'show'])->whereNumber('student')->name('show');
+        Route::post('/', [StudentController::class, 'store'])->name('store');
+        Route::put('/{student}', [StudentController::class, 'update'])->whereNumber('student')->name('update');
+        Route::delete('/{student}', [StudentController::class, 'destroy'])->whereNumber('student')->name('destroy');
     });
 
     Route::prefix('asistencias')->name('attendances.')->group(function (): void {
