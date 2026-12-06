@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">57</div><div class="lbl">Endpoints Registrados (39 web + 17 API JSON + /up)</div></div>
+      <div class="kpi k-green"><div class="num">63</div><div class="lbl">Endpoints Registrados (39 web + 23 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
       <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
-      <div class="kpi k-blue"><div class="num">5</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes + StudentCareers (REST)</div></div>
+      <div class="kpi k-blue"><div class="num">4</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
+      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes + Carreras + Staff (REST)</div></div>
     </div>
   </div>
 </header>
@@ -532,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 56 variantes (57 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 62 variantes (63 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (56)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (62)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2528,6 +2528,121 @@
         <p class="v-desc">Anula (<code>SoftDelete</code>) una admisión a carrera siempre que no tenga matrículas vinculadas (<code>422</code> si existen). El índice único parcial <code>uq_student_career</code> permite volver a admitir sin colisión.</p>
       </div>
     </div>
+
+    <!-- ============================================================ -->
+    <!-- GRUPO 10: PERSONAL ADMINISTRATIVO / STAFF (API REST JSON)    -->
+    <!-- ============================================================ -->
+    <div class="group-card">
+      <div class="group-head">
+        <div>
+          <h3>Endpoint Principal 10: Personal Administrativo / Staff (<code>/api/admin/staff/*</code>)</h3>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> (<code>ForceJsonResponse</code>) &bull; Controlador: <code>Api\Admin\StaffController</code> &bull; Resource: <code>StaffResource</code> &bull; Enum: <code>StaffPosition</code></div>
+        </div>
+        <span class="badge b-ok">Exclusivo Admin General (Nivel 4) + Anti-Lockout</span>
+      </div>
+
+      <!-- GET /api/admin/staff -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/staff</span>
+            <span class="v-name">api.admin.staff.index</span>
+            <span class="v-action">Api\Admin\StaffController@index</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Solo Admin (N4)</span>
+          </div>
+        </div>
+        <p class="v-desc">Lista el personal administrativo con <code>select()</code> y <code>with()</code>. Soporta <code>?branch_id</code>, <code>?position</code> (<code>admin|coord|secre|recep</code>), <code>?search</code>, <code>?include_inactive=1</code> y <code>?per_page</code>.</p>
+      </div>
+
+      <!-- GET /api/admin/staff/{staff} -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/staff/{staff}</span>
+            <span class="v-name">api.admin.staff.show</span>
+            <span class="v-action">Api\Admin\StaffController@show</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Roles Paralelos</span>
+          </div>
+        </div>
+        <p class="v-desc">Devuelve el detalle del miembro del staff incluyendo sede y banderas de roles paralelos activos (<code>is_teacher</code>, <code>is_student</code>).</p>
+      </div>
+
+      <!-- POST /api/admin/staff -->
+      <div class="variant v-ok" data-status="ok" data-method="POST">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-post">POST</span>
+            <span class="v-uri">/api/admin/staff</span>
+            <span class="v-name">api.admin.staff.store</span>
+            <span class="v-action">Api\Admin\StaffController@store</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON (HTTP 201)</span>
+            <span class="badge b-ok">Multi-Rol Seguro</span>
+          </div>
+        </div>
+        <p class="v-desc">Crea <code>User</code> + <code>Staff</code> en <code>DB::transaction()</code> (autogenerando <code>stf_&lt;doc&gt;</code> y password = documento si se omiten) o vincula rol staff a un <code>User</code> existente sin sobreescribir credenciales. Fuerza <code>branch_id = null</code> para <code>admin</code> y exige sede activa para <code>coord</code>/<code>secre</code>/<code>recep</code>.</p>
+      </div>
+
+      <!-- PUT /api/admin/staff/{staff} -->
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-put">PUT</span>
+            <span class="v-uri">/api/admin/staff/{staff}</span>
+            <span class="v-name">api.admin.staff.update</span>
+            <span class="v-action">Api\Admin\StaffController@update</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Anti-Lockout</span>
+          </div>
+        </div>
+        <p class="v-desc">Actualiza cargo, sede, datos personales y opcionalmente <code>username/password</code> en transacción. Bloquea (<code>422</code>) auto-degradación de Admin y degradar al último Admin General activo.</p>
+      </div>
+
+      <!-- DELETE /api/admin/staff/{staff} -->
+      <div class="variant v-ok" data-status="ok" data-method="DELETE">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-delete">DELETE</span>
+            <span class="v-uri">/api/admin/staff/{staff}</span>
+            <span class="v-name">api.admin.staff.destroy</span>
+            <span class="v-action">Api\Admin\StaffController@destroy</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Preserva User y Otros Roles</span>
+          </div>
+        </div>
+        <p class="v-desc">Da de baja lógica únicamente el perfil <code>Staff</code> (preservando <code>User</code>, <code>Teacher</code> y <code>Student</code>). Bloquea (<code>422</code>) auto-eliminación y baja del último Admin General activo.</p>
+      </div>
+
+      <!-- PATCH /api/admin/staff/{staff}/reactivar -->
+      <div class="variant v-ok" data-status="ok" data-method="PATCH">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-patch">PATCH</span>
+            <span class="v-uri">/api/admin/staff/{staff}/reactivar</span>
+            <span class="v-name">api.admin.staff.restore</span>
+            <span class="v-action">Api\Admin\StaffController@restore</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Reasignación Sede Opcional</span>
+          </div>
+        </div>
+        <p class="v-desc">Reactiva un perfil staff dado de baja (<code>withTrashed</code>). Si su sede previa ya no está activa, exige/acepta un nuevo <code>branch_id</code> activo en el body.</p>
+      </div>
+    </div>
   </section>
 
   <!-- ===================================================================== -->
@@ -2632,7 +2747,7 @@
   <section id="sec-faltantes">
     <div class="sec-header">
       <h2><span class="sec-num">5</span> Endpoints y Módulos Pendientes / Faltantes (Tablas BD ya creadas sin CRUD)</h2>
-      <span class="badge b-miss">5 áreas pendientes detectadas</span>
+      <span class="badge b-miss">4 áreas pendientes detectadas</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2647,18 +2762,7 @@
         </thead>
         <tbody>
           <tr class="row-blue">
-            <td><strong>1. Personal Administrativo (Staff)</strong><br/>Tabla: <code>staff</code></td>
-            <td>
-              <code>GET /admin/staff</code><br/>
-              <code>POST /admin/staff</code><br/>
-              <code>PUT /admin/staff/{staff}</code><br/>
-              <code>DELETE /admin/staff/{staff}</code>
-            </td>
-            <td>Nivel 4 (Solo Dirección General)</td>
-            <td>Exigido en <code>ROLES_Y_PERMISOS.md</code>. Actualmente no se pueden dar de alta secretarias, recepcionistas ni coordinadores ni cambiar sus cargos/sedes. Requiere formalizar <code>StaffPosition</code> enum.</td>
-          </tr>
-          <tr class="row-blue">
-            <td><strong>5. Ciclo de Vida de Alumnos</strong><br/>Tabla: <code>students</code></td>
+            <td><strong>1. Ciclo de Vida de Alumnos</strong><br/>Tabla: <code>students</code></td>
             <td>
               <code>GET /admin/alumnos/{student}</code> (ficha individual)<br/>
               <code>DELETE /admin/alumnos/{student}</code> (soft-delete)
@@ -2702,7 +2806,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">9 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">10 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2764,6 +2868,11 @@
             <td><code>StudentCareerTest.php</code> (5 tests)</td>
             <td><code>GET /api/admin/student-careers</code>, <code>GET /{studentCareer}</code>, <code>POST/PUT/DELETE /api/admin/student-careers</code> + auto-vínculo en <code>POST /admin/matriculas</code></td>
             <td>Cubre alcance por sede, filtros/paginación, cálculo real de progreso curricular por módulos/cursos, validación de <code>branch_career</code>, jerarquía de estados (Secre/Coord/Admin), reactivación tras <code>retirado</code>, traslado Admin, bloqueo de baja con matrículas, re-admisión con índice parcial y auto-vínculo de <code>student_career_id</code>.</td>
+          </tr>
+          <tr>
+            <td><code>StaffTest.php</code> (4 tests)</td>
+            <td><code>GET /api/admin/staff</code>, <code>GET /{staff}</code>, <code>POST/PUT/DELETE /api/admin/staff</code>, <code>PATCH /{staff}/reactivar</code></td>
+            <td>Cubre acceso exclusivo Admin (Nivel 4), endurecimiento de <code>Staff::isAdmin()</code>, filtros/paginación, invariantes cargo↔sede, vinculación multi-rol sin sobreescribir credenciales, anti-lockout (auto-degradación/auto-eliminación/último admin) y reasignación de sede al reactivar.</td>
           </tr>
         </tbody>
       </table>

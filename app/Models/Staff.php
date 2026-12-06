@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\DocumentType;
+use App\Enums\StaffPosition;
 use App\Models\Concerns\DelegatesToUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -71,11 +72,12 @@ class Staff extends Model
     }
 
     /**
-     * Determina si el personal es Administrador General (no tiene sede asignada / branch_id es null).
+     * Determina si el personal es Administrador General (sin sede asignada y cargo admin/legado).
      */
     public function isAdmin(): bool
     {
-        return $this->branch_id === null;
+        return $this->branch_id === null
+            && ($this->position === null || $this->position === StaffPosition::ADMIN->value);
     }
 
     /**
@@ -84,7 +86,7 @@ class Staff extends Model
      */
     public function isCoordinador(?int $branchId = null): bool
     {
-        if ($this->branch_id === null || $this->position !== 'coord') {
+        if ($this->branch_id === null || $this->position !== StaffPosition::COORD->value) {
             return false;
         }
 
@@ -105,7 +107,7 @@ class Staff extends Model
      */
     public function isSecretaria(?int $branchId = null): bool
     {
-        if ($this->branch_id === null || $this->position !== 'secre') {
+        if ($this->branch_id === null || $this->position !== StaffPosition::SECRE->value) {
             return false;
         }
 
@@ -118,5 +120,32 @@ class Staff extends Model
     public function isSecre(?int $branchId = null): bool
     {
         return $this->isSecretaria($branchId);
+    }
+
+    /**
+     * Determina si el personal es Recepción de Sede (cargo 'recep' y sede asignada).
+     * Opcionalmente valida contra un id de sede específico ($branchId).
+     */
+    public function isRecepcion(?int $branchId = null): bool
+    {
+        if ($this->branch_id === null || $this->position !== StaffPosition::RECEP->value) {
+            return false;
+        }
+
+        return $branchId === null || $this->branch_id === $branchId;
+    }
+
+    public function positionEnum(): ?StaffPosition
+    {
+        if ($this->position === null) {
+            return $this->branch_id === null ? StaffPosition::ADMIN : null;
+        }
+
+        return StaffPosition::tryFrom($this->position);
+    }
+
+    public function level(): int
+    {
+        return $this->positionEnum()?->level() ?? 0;
     }
 }

@@ -227,19 +227,30 @@
     ├── DELETE /api/admin/docentes/{teacher}         🟢 [auth + SOLO Admin General (Nivel 4)] Baja lógica solo del perfil `Teacher` (preserva `User` y otros roles). Bloquea (`422`) si tiene cursos vigentes o futuros (`end_date >= hoy Lima`).
     └── PATCH  /api/admin/docentes/{teacher}/reactivar 🟢 [auth + SOLO Admin General (Nivel 4)] Reactiva un docente dado de baja (`withTrashed`, `whereNumber`). Bloquea (`422`) si ya está activo o si su `User` está desactivado.
 
-└── 📁 /api/admin/student-careers (API JSON Admisiones a Carreras — routes/api.php + Api\Admin\StudentCareerController + StudentCareerResource)
-    ├── GET    /api/admin/student-careers            🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Lista expedientes con `select()`/`with()`/`withCount('enrollments')`.
-    │   ├── ?branch_id / ?career_id / ?student_id / ?status (query, opc) — Filtros de expediente (personal de sede limitado a su sede; 403 otra sede).
-    │   ├── ?search / ?per_page  (query, opc)        — Búsqueda por alumno (DNI/nombre) o carrera; paginación opcional (`1..100`).
-    │   └── ↳ Recibe JSON: `{ data: [{ id, student_id, student_name, student_document, student_document_type, career_id, career_name, career_duration_in_weeks, branch_id, branch_name, admission_date, status, status_label, enrollments_count }] }`.
-    ├── GET    /api/admin/student-careers/{studentCareer} 🟢 [auth + Staff sede o Admin] Detalle del expediente + **progreso curricular real** (`progress: total_modules, completed_modules, total_courses, completed_courses, in_progress_courses, pending_courses, completion_percentage, modules[]`) y `enrollments[]` (`whereNumber`).
-    ├── POST   /api/admin/student-careers            🟢 [auth + Secre / Coord / Admin (Nivel 2–4) + sede] Admite alumno a carrera verificando oferta en sede (`branch_career`) y jerarquía de estado. Si estaba `retirado`, reactiva (`200`, `reactivated: true`); si es nuevo crea (`201`).
-    │   ├── student_id / career_id (body, int, req)  — Estudiante y carrera activos (carrera debe estar habilitada en `branch_id`).
-    │   ├── branch_id            (body, int, cond)   — Requerido para Admin; default sede del staff para Secre/Coord (`403` otra sede).
-    │   ├── admission_date       (body, date, opc)   — YYYY-MM-DD ≤ hoy Lima (default: hoy Lima).
-    │   └── status               (body, enum, opc)   — `activo` | `en_reserva` (Secre); +`retirado` | `egresado` (Coord); +`titulado` (Admin).
-    ├── PUT    /api/admin/student-careers/{studentCareer} 🟢 [auth + Jerarquía Nivel 2–4 + sede] Cambia `status`, `admission_date` o traslada `branch_id` (traslado exclusivo Admin, validando `branch_career`). Impide a roles inferiores alterar expedientes en estado superior (`egresado`/`titulado`).
-    └── DELETE /api/admin/student-careers/{studentCareer} 🟢 [auth + SOLO Admin General (Nivel 4)] SoftDelete de admisión (bloquea con `422` si tiene `enrollments` vinculados; índice único parcial `uq_student_career WHERE deleted_at IS NULL` permite re-admisión limpia).
+├── 📁 /api/admin/student-careers (API JSON Admisiones a Carreras — routes/api.php + Api\Admin\StudentCareerController + StudentCareerResource)
+│   ├── GET    /api/admin/student-careers            🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Lista expedientes con `select()`/`with()`/`withCount('enrollments')`.
+│   │   ├── ?branch_id / ?career_id / ?student_id / ?status (query, opc) — Filtros de expediente (personal de sede limitado a su sede; 403 otra sede).
+│   │   ├── ?search / ?per_page  (query, opc)        — Búsqueda por alumno (DNI/nombre) o carrera; paginación opcional (`1..100`).
+│   │   └── ↳ Recibe JSON: `{ data: [{ id, student_id, student_name, student_document, student_document_type, career_id, career_name, career_duration_in_weeks, branch_id, branch_name, admission_date, status, status_label, enrollments_count }] }`.
+│   ├── GET    /api/admin/student-careers/{studentCareer} 🟢 [auth + Staff sede o Admin] Detalle del expediente + **progreso curricular real** (`progress: total_modules, completed_modules, total_courses, completed_courses, in_progress_courses, pending_courses, completion_percentage, modules[]`) y `enrollments[]` (`whereNumber`).
+│   ├── POST   /api/admin/student-careers            🟢 [auth + Secre / Coord / Admin (Nivel 2–4) + sede] Admite alumno a carrera verificando oferta en sede (`branch_career`) y jerarquía de estado. Si estaba `retirado`, reactiva (`200`, `reactivated: true`); si es nuevo crea (`201`).
+│   │   ├── student_id / career_id (body, int, req)  — Estudiante y carrera activos (carrera debe estar habilitada en `branch_id`).
+│   │   ├── branch_id            (body, int, cond)   — Requerido para Admin; default sede del staff para Secre/Coord (`403` otra sede).
+│   │   ├── admission_date       (body, date, opc)   — YYYY-MM-DD ≤ hoy Lima (default: hoy Lima).
+│   │   └── status               (body, enum, opc)   — `activo` | `en_reserva` (Secre); +`retirado` | `egresado` (Coord); +`titulado` (Admin).
+│   ├── PUT    /api/admin/student-careers/{studentCareer} 🟢 [auth + Jerarquía Nivel 2–4 + sede] Cambia `status`, `admission_date` o traslada `branch_id` (traslado exclusivo Admin, validando `branch_career`). Impide a roles inferiores alterar expedientes en estado superior (`egresado`/`titulado`).
+│   └── DELETE /api/admin/student-careers/{studentCareer} 🟢 [auth + SOLO Admin General (Nivel 4)] SoftDelete de admisión (bloquea con `422` si tiene `enrollments` vinculados; índice único parcial `uq_student_career WHERE deleted_at IS NULL` permite re-admisión limpia).
+│
+└── 📁 /api/admin/staff (API JSON Personal Administrativo — routes/api.php + Api\Admin\StaffController + StaffResource + StaffPosition)
+    ├── GET    /api/admin/staff                      🟢 [auth + SOLO Admin General (Nivel 4)] Lista personal administrativo con `select()`/`with()` (`StaffResource`).
+    │   ├── ?branch_id / ?position (query, opc)      — Filtros por sede y cargo (`admin` | `coord` | `secre` | `recep`).
+    │   ├── ?search / ?include_inactive / ?per_page  — Búsqueda por nombre/DNI/correo/username, inactivos (`withTrashed`) y paginación opcional (`1..100`).
+    │   └── ↳ Recibe JSON: `{ data: [{ id, user_id, first_name, paternal_surname, maternal_surname, full_name, document_type, document, birth_date, email, phone, username, position, position_label, level, is_global, branch_id, branch_name, is_active, deleted_at }] }`.
+    ├── GET    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Detalle de personal administrativo incluyendo roles paralelos activos (`is_teacher`, `is_student`, `whereNumber`).
+    ├── POST   /api/admin/staff                      🟢 [auth + SOLO Admin General (Nivel 4)] Crea `User` + `Staff` en `DB::transaction()` (autogenera `stf_<doc>` y password = documento si se omiten) o vincula rol staff a `User` existente sin sobreescribir credenciales. Invariante: `admin` fuerza `branch_id=null`; `coord`/`secre`/`recep` exigen `branch_id` de sede activa.
+    ├── PUT    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Edita cargo, sede, datos personales y credenciales opcionales (`whereNumber`). Anti-lockout: bloquea (`422`) auto-degradación de Admin y degradar al último Admin General activo.
+    ├── DELETE /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Baja lógica solo del perfil `Staff` (preserva `User` y otros roles). Bloquea (`422`) auto-eliminación y baja del último Admin General activo.
+    └── PATCH  /api/admin/staff/{staff}/reactivar    🟢 [auth + SOLO Admin General (Nivel 4)] Reactiva un perfil staff dado de baja (`withTrashed`, `whereNumber`); si la sede previa ya no está activa permite reasignar `branch_id` activo en el body.
 ```
 
 ---
@@ -248,12 +259,6 @@
 
 ```text
 🚧 ENDPOINTS FALTANTES DETECTADOS EN ESQUEMA DE BD Y ROLES_Y_PERMISOS.md
-│
-├── 📁 /admin/staff             (Tabla `staff` — requerido para Nivel 4 Dirección General)
-│   ├── 🔵 GET    /admin/staff                       [Admin] Listar personal, cargos y sedes.
-│   ├── 🔵 POST   /admin/staff                       [Admin] Alta de Coordinación / Secretaría / Recepción.
-│   ├── 🔵 PUT    /admin/staff/{staff}               [Admin] Cambiar cargo (position) o sede (branch_id).
-│   └── 🔵 DELETE /admin/staff/{staff}               [Admin] Desactivar / dar de baja personal.
 │
 ├── 📁 /admin/resumen           (Panel KPIs reales — desacoplar de /admin)
 │   └── 🔵 GET    /admin/resumen                     [Coord / Admin] Métricas reales por sede (matrículas, asistencia, aforo).

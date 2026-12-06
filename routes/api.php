@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\Admin\AttendanceController;
+use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Admin\StudentCareerController;
 use App\Http\Controllers\Api\Admin\TeacherController;
 use Illuminate\Support\Facades\Route;
@@ -36,5 +37,14 @@ Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function
         Route::post('/', [StudentCareerController::class, 'store'])->name('store');
         Route::put('/{studentCareer}', [StudentCareerController::class, 'update'])->whereNumber('studentCareer')->name('update');
         Route::delete('/{studentCareer}', [StudentCareerController::class, 'destroy'])->whereNumber('studentCareer')->name('destroy');
+    });
+
+    Route::prefix('staff')->name('staff.')->group(function (): void {
+        Route::get('/', [StaffController::class, 'index'])->name('index');
+        Route::get('/{staff}', [StaffController::class, 'show'])->whereNumber('staff')->name('show');
+        Route::post('/', [StaffController::class, 'store'])->name('store');
+        Route::put('/{staff}', [StaffController::class, 'update'])->whereNumber('staff')->name('update');
+        Route::delete('/{staff}', [StaffController::class, 'destroy'])->whereNumber('staff')->name('destroy');
+        Route::patch('/{staff}/reactivar', [StaffController::class, 'restore'])->withTrashed()->whereNumber('staff')->name('restore');
     });
 });
