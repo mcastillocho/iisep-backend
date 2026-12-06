@@ -252,11 +252,16 @@
 │   ├── DELETE /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Baja lógica solo del perfil `Staff` (preserva `User` y otros roles). Bloquea (`422`) auto-eliminación y baja del último Admin General activo.
 │   └── PATCH  /api/admin/staff/{staff}/reactivar    🟢 [auth + SOLO Admin General (Nivel 4)] Reactiva un perfil staff dado de baja (`withTrashed`, `whereNumber`); si la sede previa ya no está activa permite reasignar `branch_id` activo en el body.
 │
-└── 📁 /api/admin/kpi (API JSON Resumen & KPIs — routes/api.php + Api\SummaryKpiController + SummaryKpiResource)
-    └── GET    /api/admin/kpi                        🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Getter único plano clave-valor con agregados SQL reales (el frontend decide qué tarjetas mostrar).
-        ├── ?branch_id           (query, int, opc)   — Sede activa (Admin libre o global; personal de sede bloqueado con `403` si pide otra sede).
-        ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD para métricas de sesiones/asistencias del día (default: hoy America/Lima).
-        └── ↳ Recibe JSON plano clave-valor: `{ date, branch_id, active_branches, active_classrooms, total_classroom_capacity, active_careers, active_modules, active_courses, active_workshops, active_scheduled_courses, upcoming_scheduled_courses, active_enrollments, pre_enrollments, completed_enrollments, occupancy_percentage, total_students, active_student_careers, reserved_student_careers, graduated_student_careers, active_teachers, active_staff, today_attendances_total, today_attendances_present, today_attendances_late, today_attendances_absent, today_attendances_justified, today_cross_attendances, today_attendance_rate }`.
+├── 📁 /api/admin/kpi (API JSON Resumen & KPIs — routes/api.php + Api\SummaryKpiController + SummaryKpiResource)
+│   └── GET    /api/admin/kpi                        🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Getter único plano clave-valor con agregados SQL reales (el frontend decide qué tarjetas mostrar).
+│       ├── ?branch_id           (query, int, opc)   — Sede activa (Admin libre o global; personal de sede bloqueado con `403` si pide otra sede).
+│       ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD para métricas de sesiones/asistencias del día (default: hoy America/Lima).
+│       └── ↳ Recibe JSON plano clave-valor: `{ date, branch_id, active_branches, active_classrooms, total_classroom_capacity, active_careers, active_modules, active_courses, active_workshops, active_scheduled_courses, upcoming_scheduled_courses, active_enrollments, pre_enrollments, completed_enrollments, occupancy_percentage, total_students, active_student_careers, reserved_student_careers, graduated_student_careers, active_teachers, active_staff, today_attendances_total, today_attendances_present, today_attendances_late, today_attendances_absent, today_attendances_justified, today_cross_attendances, today_attendance_rate }`.
+│
+└── 📁 /api/perfil (API JSON Perfil y Contraseña — routes/api.php + Api\ProfileController + ProfileResource)
+    ├── GET    /api/perfil                           🟢 [auth — cualquier usuario: Staff/Docente/Alumno/Apoderado] Devuelve datos del usuario autenticado y sus roles activos (`roles`, `staff`, `teacher`, `student`) en una consulta con `select()`/`with()`.
+    ├── PUT    /api/perfil                           🟢 [auth — solo cuenta propia] Actualiza únicamente `email`, `phone` y `birth_date` (ignora identidad legal, `username` y roles).
+    └── PUT    /api/perfil/password                  🟢 [auth + throttle:10,1] Cambia contraseña validando `current_password`, `password` (`min:8`, `confirmed`, `different:current_password`).
 ```
 
 ---
@@ -266,8 +271,7 @@
 ```text
 🚧 ENDPOINTS FALTANTES DETECTADOS EN ESQUEMA DE BD Y ROLES_Y_PERMISOS.md
 │
-└── 📁 /perfil, /docente/* y /estudiante/* (Seguridad de cuentas y portales por rol)
-    ├── 🔵 PUT    /perfil/password                   [auth] Cambio de contraseña (crítico: hoy alumnos nacen con password=DNI).
+└── 📁 /docente/* y /estudiante/* (Portales por rol)
     ├── 🔵 GET    /docente/*                         [Docente] Mis cursos dictados y toma de asistencia propia.
     └── 🔵 GET    /estudiante/*                      [Estudiante/Apoderado] Consulta de horario, matrícula y asistencias.
 ```

@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">64</div><div class="lbl">Endpoints Registrados (39 web + 24 API JSON + /up)</div></div>
+      <div class="kpi k-green"><div class="num">67</div><div class="lbl">Endpoints Registrados (39 web + 27 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
       <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
-      <div class="kpi k-blue"><div class="num">3</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes + Carreras + Staff + KPIs</div></div>
+      <div class="kpi k-blue"><div class="num">2</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
+      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes + Carreras + Staff + KPI + Perfil</div></div>
     </div>
   </div>
 </header>
@@ -532,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 63 variantes (64 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 66 variantes (67 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (63)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (66)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2677,6 +2677,70 @@
         </div>
       </div>
     </div>
+
+    <!-- ============================================================ -->
+    <!-- GRUPO 12: PERFIL Y CONTRASEÑA (API REST JSON)                -->
+    <!-- ============================================================ -->
+    <div class="group-card">
+      <div class="group-head">
+        <div>
+          <h3>Endpoint Principal 12: Perfil Propio y Contraseña (<code>/api/perfil/*</code>)</h3>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> (<code>ForceJsonResponse</code>) &bull; Controlador: <code>Api\ProfileController</code> &bull; Resource: <code>ProfileResource</code></div>
+        </div>
+        <span class="badge b-ok">Cualquier Usuario Autenticado (Multi-Rol)</span>
+      </div>
+
+      <!-- GET /api/perfil -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/perfil</span>
+            <span class="v-name">api.profile.show</span>
+            <span class="v-action">Api\ProfileController@show</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Multi-Rol (Staff / Docente / Alumno)</span>
+          </div>
+        </div>
+        <p class="v-desc">Devuelve los datos del usuario autenticado y todos sus roles paralelos activos (<code>roles</code>, <code>staff</code>, <code>teacher</code>, <code>student</code>) mediante <code>select()</code> y <code>with()</code>.</p>
+      </div>
+
+      <!-- PUT /api/perfil -->
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-put">PUT</span>
+            <span class="v-uri">/api/perfil</span>
+            <span class="v-name">api.profile.update</span>
+            <span class="v-action">Api\ProfileController@update</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Solo email, phone, birth_date</span>
+          </div>
+        </div>
+        <p class="v-desc">Actualiza únicamente <code>email</code>, <code>phone</code> y <code>birth_date</code> (<code>&lt;= hoy Lima</code>) sobre <code>$request-&gt;user()</code>. Ignora identidad oficial, <code>username</code> y cualquier atributo de roles.</p>
+      </div>
+
+      <!-- PUT /api/perfil/password -->
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-put">PUT</span>
+            <span class="v-uri">/api/perfil/password</span>
+            <span class="v-name">api.profile.password</span>
+            <span class="v-action">Api\ProfileController@updatePassword</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">current_password + throttle:10,1</span>
+          </div>
+        </div>
+        <p class="v-desc">Cambia la contraseña de la cuenta validando <code>current_password</code>, <code>password</code> (<code>min:8</code>, <code>confirmed</code>, <code>different:current_password</code>) y rate-limit <code>throttle:10,1</code>.</p>
+      </div>
+    </div>
   </section>
 
   <!-- ===================================================================== -->
@@ -2781,7 +2845,7 @@
   <section id="sec-faltantes">
     <div class="sec-header">
       <h2><span class="sec-num">5</span> Endpoints y Módulos Pendientes / Faltantes (Tablas BD ya creadas sin CRUD)</h2>
-      <span class="badge b-miss">3 áreas pendientes detectadas</span>
+      <span class="badge b-miss">2 áreas pendientes detectadas</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2805,15 +2869,6 @@
             <td>Hoy se cargan 100% de los alumnos y todas sus matrículas en una sola petición sin paginación, y no se puede archivar/eliminar un alumno creado por error.</td>
           </tr>
           <tr class="row-blue">
-            <td><strong>7. Seguridad de Cuenta / Perfil</strong><br/>Tabla: <code>users</code></td>
-            <td>
-              <code>PUT /perfil/password</code><br/>
-              <code>POST /forgot-password</code> / <code>POST /reset-password</code>
-            </td>
-            <td>Usuario autenticado / Invitado</td>
-            <td>Crítico porque las contraseñas iniciales son el número de DNI del alumno/apoderado.</td>
-          </tr>
-          <tr class="row-blue">
             <td><strong>8. Portales Docente / Estudiante &amp; Constancias</strong></td>
             <td>
               <code>/docente/*</code> (mis cursos, tomar lista)<br/>
@@ -2834,7 +2889,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">11 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">12 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2906,6 +2961,11 @@
             <td><code>SummaryKpiTest.php</code> (1 test integral)</td>
             <td><code>GET /api/admin/kpi</code></td>
             <td>Cubre <code>401</code> JSON sin sesión, <code>403</code> no-staff y cruce de sede, formato plano clave-valor exacto global y por sede, tasa de ocupación, asistencia del día y filtro por fecha.</td>
+          </tr>
+          <tr>
+            <td><code>ProfileTest.php</code> (3 tests)</td>
+            <td><code>GET /api/perfil</code>, <code>PUT /api/perfil</code>, <code>PUT /api/perfil/password</code></td>
+            <td>Cubre <code>401</code> JSON sin sesión, usuario multi-rol (Staff+Docente+Alumno), bloqueo de modificación de identidad/roles, validaciones de correo/fecha y cambio seguro de contraseña con <code>current_password</code>.</td>
           </tr>
         </tbody>
       </table>

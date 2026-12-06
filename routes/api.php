@@ -6,8 +6,18 @@ use App\Http\Controllers\Api\Admin\AttendanceController;
 use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Admin\StudentCareerController;
 use App\Http\Controllers\Api\Admin\TeacherController;
+use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\SummaryKpiController;
 use Illuminate\Support\Facades\Route;
+
+// Perfil y seguridad de cuenta (cualquier usuario autenticado: Staff, Docente, Estudiante o Apoderado)
+Route::middleware(['auth'])->prefix('perfil')->name('api.profile.')->group(function (): void {
+    Route::get('/', [ProfileController::class, 'show'])->name('show');
+    Route::put('/', [ProfileController::class, 'update'])->name('update');
+    Route::put('/password', [ProfileController::class, 'updatePassword'])
+        ->middleware('throttle:10,1')
+        ->name('password');
+});
 
 // API REST JSON del Panel Administrativo
 // Nota: actualmente usa sesión web (`auth`); al activar Sanctum basta cambiar a `auth:sanctum`.
