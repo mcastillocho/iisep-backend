@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { api, getApiErrorMessage } from '../../../lib/api';
 
 export interface Branch {
     id: number;
@@ -8,6 +9,7 @@ export interface Branch {
 }
 
 export interface AttendanceStudentEntry {
+    attendance_id?: number | null;
     student_id: number;
     full_name: string;
     document_number: string;
@@ -16,7 +18,7 @@ export interface AttendanceStudentEntry {
     origin_scheduled_course_id?: number | null;
     origin_course_name?: string | null;
     status: 'presente' | 'tardanza' | 'falta' | 'justificado';
-    registered_at?: string;
+    registered_at?: string | null;
     notes?: string | null;
 }
 
@@ -27,17 +29,53 @@ export interface AttendanceSessionItem {
     module_name?: string | null;
     branch_id: number;
     branch_name: string;
-    classroom_id: number;
+    classroom_id: number | null;
     classroom_name: string;
     teacher_name: string;
+    date?: string;
     day_of_week: string;
-    start_time: string;
-    end_time: string;
+    start_time: string | null;
+    end_time: string | null;
     time_range: string;
-    is_currently_active: boolean; // En dictado ahora mismo
+    is_currently_active: boolean;
     is_today: boolean;
-    is_past?: boolean; // Fechas anteriores (regularización por olvido)
+    is_past?: boolean;
     students: AttendanceStudentEntry[];
+}
+
+interface ApiLookupEnrollment {
+    enrollment_id: number;
+    scheduled_course_id: number;
+    course_name: string;
+    module_name: string | null;
+    career_name: string | null;
+    branch_id: number;
+    branch_name: string;
+    status: string;
+}
+
+interface ApiAttendanceStudentLookupResponse {
+    found: boolean;
+    date: string;
+    data: {
+        student_id: number;
+        document: string;
+        document_type: string;
+        full_name: string;
+        enrollments: ApiLookupEnrollment[];
+    } | null;
+}
+
+interface StudentLookup {
+    id: number;
+    full_name: string;
+    document_number: string;
+    career_name: string | null;
+    module_name: string | null;
+    enrolled_scheduled_course_id: number | null;
+    enrolled_scheduled_course_ids: number[];
+    enrolled_course_name: string;
+    branch_name: string;
 }
 
 interface Props {
@@ -53,339 +91,72 @@ const emit = defineEmits<{
     (e: 'notify', message: string): void;
 }>();
 
-// --- DATOS MOCK INSTITUCIONALES (Basados en scheduled_courses, course_schedules y attendances) ---
-const sessions = ref<AttendanceSessionItem[]>([
-    {
-        id: 1,
-        course_name: 'Arquitectura de Hardware y Diagnóstico',
-        career_name: 'Computación e Informática',
-        module_name: 'Ensamblaje y Mantenimiento de PC',
-        branch_id: 1,
-        branch_name: 'Sede Comas',
-        classroom_id: 2,
-        classroom_name: 'Laboratorio de Cómputo 1',
-        teacher_name: 'Marco Antonio Rojas Quispe',
-        day_of_week: 'Lunes y Miércoles',
-        start_time: '16:00',
-        end_time: '18:00',
-        time_range: '16:00 - 18:00',
-        is_currently_active: true, // Prioridad 1: En curso ahora
-        is_today: true,
-        students: [
-            {
-                student_id: 1,
-                full_name: 'Diego Mendoza Salazar',
-                document_number: '76543210',
-                career_name: 'Computación e Informática',
-                is_cross_attendance: false,
-                status: 'presente',
-                registered_at: '16:05',
-                notes: null,
-            },
-            {
-                student_id: 2,
-                full_name: 'Valeria Rios Flores',
-                document_number: '78901234',
-                career_name: 'Computación e Informática',
-                is_cross_attendance: false,
-                status: 'presente',
-                registered_at: '16:08',
-                notes: null,
-            },
-        ],
-    },
-    {
-        id: 2,
-        course_name: 'Excel Avanzado y Macros',
-        career_name: 'Computación e Informática',
-        module_name: 'Ofimática Empresarial',
-        branch_id: 1,
-        branch_name: 'Sede Comas',
-        classroom_id: 1,
-        classroom_name: 'Aula 101 - Teoría',
-        teacher_name: 'Marco Antonio Rojas Quispe',
-        day_of_week: 'Martes y Jueves',
-        start_time: '18:00',
-        end_time: '20:00',
-        time_range: '18:00 - 20:00',
-        is_currently_active: false,
-        is_today: true, // Prioridad 2: Hoy más tarde
-        students: [
-            {
-                student_id: 3,
-                full_name: 'Carlos Alberto Gomez Paredes',
-                document_number: '34567890',
-                career_name: null,
-                is_cross_attendance: false,
-                status: 'falta',
-                registered_at: undefined,
-                notes: null,
-            },
-            {
-                student_id: 2,
-                full_name: 'Valeria Rios Flores',
-                document_number: '78901234',
-                career_name: 'Computación e Informática',
-                is_cross_attendance: false,
-                status: 'falta',
-                registered_at: undefined,
-                notes: null,
-            },
-        ],
-    },
-    {
-        id: 3,
-        course_name: 'Taller de Barber Shop y Cortes Urbanos',
-        career_name: null,
-        module_name: null,
-        branch_id: 2,
-        branch_name: 'Sede Puente Piedra',
-        classroom_id: 3,
-        classroom_name: 'Aula 201 - Multiusos',
-        teacher_name: 'Carlos Alberto Gomez Paredes',
-        day_of_week: 'Sábados',
-        start_time: '14:00',
-        end_time: '18:00',
-        time_range: '14:00 - 18:00',
-        is_currently_active: false,
-        is_today: false, // Programado otro día
-        students: [
-            {
-                student_id: 4,
-                full_name: 'Mateo Sebastián Quispe Ramos',
-                document_number: '45678912',
-                career_name: null,
-                is_cross_attendance: false,
-                status: 'falta',
-                registered_at: undefined,
-                notes: null,
-            },
-        ],
-    },
-    {
-        id: 4,
-        course_name: 'Taller de Uñas Acrílicas y Polygel',
-        career_name: null,
-        module_name: null,
-        branch_id: 2,
-        branch_name: 'Sede Puente Piedra',
-        classroom_id: 4,
-        classroom_name: 'Taller de Estética y Cosmetología',
-        teacher_name: 'Patricia Silva Alvarado',
-        day_of_week: 'Viernes',
-        start_time: '15:00',
-        end_time: '19:00',
-        time_range: '15:00 - 19:00',
-        is_currently_active: false,
-        is_today: false,
-        is_past: false,
-        students: [
-            {
-                student_id: 5,
-                full_name: 'Lucía Fernández Morales',
-                document_number: '71234567',
-                career_name: null,
-                is_cross_attendance: false,
-                status: 'falta',
-                registered_at: undefined,
-                notes: null,
-            },
-        ],
-    },
-    {
-        id: 5,
-        course_name: 'Arquitectura de Hardware y Diagnóstico',
-        career_name: 'Computación e Informática',
-        module_name: 'Ensamblaje y Mantenimiento de PC',
-        branch_id: 1,
-        branch_name: 'Sede Comas',
-        classroom_id: 2,
-        classroom_name: 'Laboratorio de Cómputo 1',
-        teacher_name: 'Marco Antonio Rojas Quispe',
-        day_of_week: 'Miércoles 22 Octubre (Sesión Pasada)',
-        start_time: '16:00',
-        end_time: '18:00',
-        time_range: '16:00 - 18:00',
-        is_currently_active: false,
-        is_today: false,
-        is_past: true,
-        students: [
-            {
-                student_id: 1,
-                full_name: 'Diego Mendoza Salazar',
-                document_number: '76543210',
-                career_name: 'Computación e Informática',
-                is_cross_attendance: false,
-                status: 'presente',
-                registered_at: '16:10',
-                notes: null,
-            },
-        ],
-    },
-    {
-        id: 6,
-        course_name: 'Excel Avanzado y Macros',
-        career_name: 'Computación e Informática',
-        module_name: 'Ofimática Empresarial',
-        branch_id: 1,
-        branch_name: 'Sede Comas',
-        classroom_id: 1,
-        classroom_name: 'Aula 101 - Teoría',
-        teacher_name: 'Marco Antonio Rojas Quispe',
-        day_of_week: 'Martes 21 Octubre (Sesión Pasada)',
-        start_time: '18:00',
-        end_time: '20:00',
-        time_range: '18:00 - 20:00',
-        is_currently_active: false,
-        is_today: false,
-        is_past: true,
-        students: [
-            {
-                student_id: 3,
-                full_name: 'Carlos Alberto Gomez Paredes',
-                document_number: '34567890',
-                career_name: null,
-                is_cross_attendance: false,
-                status: 'presente',
-                registered_at: '18:15',
-                notes: null,
-            },
-        ],
-    },
-    {
-        id: 7,
-        course_name: 'Decoración y Pastelería Fina en Masa Elástica',
-        career_name: 'Gastronomía y Arte Culinario',
-        module_name: 'Pastelería y Repostería Fina',
-        branch_id: 2,
-        branch_name: 'Sede Puente Piedra',
-        classroom_id: 3,
-        classroom_name: 'Aula 201 - Multiusos',
-        teacher_name: 'Lucia Fernanda Vega Morales',
-        day_of_week: 'Domingos',
-        start_time: '09:00',
-        end_time: '13:00',
-        time_range: '09:00 - 13:00',
-        is_currently_active: false,
-        is_today: true,
-        students: [
-            {
-                student_id: 7,
-                full_name: 'Maria Elena Cordova Benites',
-                document_number: '75678901',
-                career_name: 'Gastronomía y Arte Culinario',
-                is_cross_attendance: false,
-                status: 'presente',
-                registered_at: '09:05',
-                notes: null,
-            },
-        ],
-    },
-    {
-        id: 8,
-        course_name: 'Taller de Barber Shop y Cortes Urbanos',
-        career_name: null,
-        module_name: null,
-        branch_id: 2,
-        branch_name: 'Sede Puente Piedra',
-        classroom_id: 3,
-        classroom_name: 'Aula 201 - Multiusos',
-        teacher_name: 'Carlos Alberto Gomez Paredes',
-        day_of_week: 'Domingo 19 Octubre (Sesión Pasada)',
-        start_time: '14:00',
-        end_time: '18:00',
-        time_range: '14:00 - 18:00',
-        is_currently_active: false,
-        is_today: false,
-        is_past: true,
-        students: [
-            {
-                student_id: 6,
-                full_name: 'Jose Luis Quispe Fernandez',
-                document_number: '74567890',
-                career_name: null,
-                is_cross_attendance: false,
-                status: 'presente',
-                registered_at: '14:10',
-                notes: null,
-            },
-        ],
-    },
-]);
-
-// Directorio institucional de alumnos para validación por DNI
-interface StudentLookup {
-    id: number;
-    full_name: string;
-    document_number: string;
-    career_name: string | null;
-    module_name: string | null;
-    enrolled_scheduled_course_id: number;
-    enrolled_course_name: string;
-    branch_name: string;
+function getPeruToday(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(
+        new Date(),
+    );
 }
 
-const studentsDirectory = ref<StudentLookup[]>([
-    {
-        id: 1,
-        full_name: 'Diego Mendoza Salazar',
-        document_number: '76543210',
-        career_name: 'Computación e Informática',
-        module_name: 'Ensamblaje y Mantenimiento de PC',
-        enrolled_scheduled_course_id: 1,
-        enrolled_course_name: 'Arquitectura de Hardware y Diagnóstico',
-        branch_name: 'Sede Comas',
-    },
-    {
-        id: 2,
-        full_name: 'Valeria Rios Flores',
-        document_number: '78901234',
-        career_name: 'Computación e Informática',
-        module_name: 'Ensamblaje y Mantenimiento de PC',
-        enrolled_scheduled_course_id: 1,
-        enrolled_course_name: 'Arquitectura de Hardware y Diagnóstico',
-        branch_name: 'Sede Comas',
-    },
-    {
-        id: 3,
-        full_name: 'Carlos Alberto Gomez Paredes',
-        document_number: '34567890',
-        career_name: 'Computación e Informática',
-        module_name: 'Ofimática Empresarial',
-        enrolled_scheduled_course_id: 2,
-        enrolled_course_name: 'Excel Avanzado y Macros',
-        branch_name: 'Sede Comas',
-    },
-    {
-        id: 4,
-        full_name: 'Mateo Sebastián Quispe Ramos',
-        document_number: '45678912',
-        career_name: null,
-        module_name: null,
-        enrolled_scheduled_course_id: 3,
-        enrolled_course_name: 'Taller de Barber Shop y Cortes Urbanos',
-        branch_name: 'Sede Puente Piedra',
-    },
-    {
-        id: 5,
-        full_name: 'Lucía Fernández Morales',
-        document_number: '71234567',
-        career_name: null,
-        module_name: null,
-        enrolled_scheduled_course_id: 4,
-        enrolled_course_name: 'Taller de Uñas Acrílicas y Polygel',
-        branch_name: 'Sede Puente Piedra',
-    },
-]);
+const todayInPeru = getPeruToday();
+const selectedDate = ref<string>(todayInPeru);
+const sessions = ref<AttendanceSessionItem[]>([]);
+const isLoadingSessions = ref(false);
+const isSearchingDni = ref(false);
+const isSubmittingAttendance = ref(false);
+const isSavingRollCall = ref(false);
 
-// Separación de sesiones: Activas en este momento / turnos de hoy vs Fechas anteriores (regularización)
+async function fetchSessions() {
+    isLoadingSessions.value = true;
+    try {
+        const res = await api.get<{
+            date: string;
+            data: AttendanceSessionItem[];
+        }>('/api/admin/asistencias/sesiones', {
+            date: selectedDate.value,
+            branch_id:
+                props.selectedBranchId !== 'all'
+                    ? props.selectedBranchId
+                    : undefined,
+        });
+        sessions.value = res.data ?? [];
+
+        if (activeRollCallSession.value) {
+            const refreshed = sessions.value.find(
+                (s) => s.id === activeRollCallSession.value?.id,
+            );
+            if (refreshed) {
+                activeRollCallSession.value = refreshed;
+            }
+        }
+    } catch (err) {
+        emit(
+            'notify',
+            getApiErrorMessage(err, 'No se pudieron cargar las sesiones de asistencia.'),
+        );
+    } finally {
+        isLoadingSessions.value = false;
+    }
+}
+
+onMounted(() => {
+    void fetchSessions();
+});
+
+watch(
+    () => [props.selectedBranchId, selectedDate.value],
+    () => {
+        void fetchSessions();
+    },
+);
+
+// Separación de sesiones: Activas / turnos de la fecha vs Fechas anteriores (regularización)
 const activeSessions = computed(() => sessions.value.filter((s) => !s.is_past));
 const pastSessions = computed(() => sessions.value.filter((s) => s.is_past));
 
 // Curso destino seleccionado en el selector (autoseleccionado al buscar o editable)
 const selectedDestinationCourseId = ref<number | null>(null);
 
-const selectedSession = computed(() => {
+const selectedSession = computed<AttendanceSessionItem | null>(() => {
     if (selectedDestinationCourseId.value !== null) {
         const found = sessions.value.find(
             (s) => s.id === selectedDestinationCourseId.value,
@@ -393,7 +164,9 @@ const selectedSession = computed(() => {
         if (found) return found;
     }
     return (
-        sessions.value.find((s) => s.is_currently_active) || sessions.value[0]
+        sessions.value.find((s) => s.is_currently_active) ??
+        sessions.value[0] ??
+        null
     );
 });
 
@@ -445,15 +218,45 @@ const prioritizedSessions = computed(() => {
             return true;
         })
         .sort((a, b) => {
-            // 1. En curso ahora primero
             if (a.is_currently_active && !b.is_currently_active) return -1;
             if (!a.is_currently_active && b.is_currently_active) return 1;
-            // 2. Programadas para hoy después
             if (a.is_today && !b.is_today) return -1;
             if (!a.is_today && b.is_today) return 1;
             return a.id - b.id;
         });
 });
+
+function mapLookupResponse(
+    res: ApiAttendanceStudentLookupResponse,
+    preferredSessionId?: number | null,
+): StudentLookup | null {
+    if (!res.found || !res.data) return null;
+
+    const enrollments = res.data.enrollments ?? [];
+    const matched =
+        (preferredSessionId
+            ? enrollments.find((e) => e.scheduled_course_id === preferredSessionId)
+            : undefined) ??
+        enrollments.find((e) =>
+            sessions.value.some((s) => s.id === e.scheduled_course_id),
+        ) ??
+        enrollments[0];
+
+    return {
+        id: res.data.student_id,
+        full_name: res.data.full_name,
+        document_number: res.data.document,
+        career_name: matched?.career_name ?? null,
+        module_name: matched?.module_name ?? null,
+        enrolled_scheduled_course_id: matched?.scheduled_course_id ?? null,
+        enrolled_scheduled_course_ids: enrollments.map(
+            (e) => e.scheduled_course_id,
+        ),
+        enrolled_course_name:
+            matched?.course_name ?? 'Sin matrícula activa vigente',
+        branch_name: matched?.branch_name ?? 'Sin sede asignada',
+    };
+}
 
 // --- LÓGICA DE BÚSQUEDA POR DNI EN ADMINISTRACIÓN ---
 const dniInput = ref('');
@@ -462,118 +265,113 @@ const lookupHasSearched = ref(false);
 const crossAttendanceReason = ref('Recuperación de clase');
 const customCrossNotes = ref('');
 
-function searchStudentByDni() {
-    lookupHasSearched.value = true;
+async function searchStudentByDni() {
     const cleanDni = dniInput.value.trim();
-    if (!cleanDni) {
-        lookupResult.value = null;
-        selectedDestinationCourseId.value = null;
+    if (cleanDni.length < 6) {
+        emit('notify', 'Ingrese un número de documento válido (mínimo 6 caracteres).');
         return;
     }
 
-    const found = studentsDirectory.value.find(
-        (s) => s.document_number === cleanDni,
-    );
-    lookupResult.value = found || null;
+    isSearchingDni.value = true;
+    lookupHasSearched.value = true;
+    try {
+        const res = await api.get<ApiAttendanceStudentLookupResponse>(
+            '/api/admin/asistencias/buscar-dni',
+            {
+                document: cleanDni,
+                date: selectedDate.value,
+            },
+        );
 
-    if (found) {
-        // PASO 2: Autoseleccionar automáticamente el curso en el que está matriculado en ese horario
-        selectedDestinationCourseId.value = found.enrolled_scheduled_course_id;
-        crossAttendanceReason.value = 'Recuperación de clase';
-        customCrossNotes.value = '';
-    } else {
-        selectedDestinationCourseId.value = null;
+        const found = mapLookupResponse(res, selectedDestinationCourseId.value);
+        lookupResult.value = found;
+
+        if (found) {
+            if (
+                found.enrolled_scheduled_course_id !== null &&
+                sessions.value.some(
+                    (s) => s.id === found.enrolled_scheduled_course_id,
+                )
+            ) {
+                selectedDestinationCourseId.value =
+                    found.enrolled_scheduled_course_id;
+            } else if (sessions.value.length > 0 && selectedDestinationCourseId.value === null) {
+                selectedDestinationCourseId.value = sessions.value[0].id;
+            }
+            crossAttendanceReason.value = selectedSession.value?.is_past
+                ? 'Regularización por olvido en fecha anterior'
+                : 'Recuperación de clase';
+            customCrossNotes.value = '';
+        } else {
+            selectedDestinationCourseId.value = null;
+        }
+    } catch (err) {
+        lookupResult.value = null;
+        emit(
+            'notify',
+            getApiErrorMessage(err, 'No se pudo consultar el documento en el servidor.'),
+        );
+    } finally {
+        isSearchingDni.value = false;
     }
 }
 
 // Verifica si el alumno pertenece a la sesión de destino elegida en el selector
 const isMatchingCourse = computed(() => {
-    if (!lookupResult.value || !selectedDestinationCourseId.value) return false;
-    return (
-        lookupResult.value.enrolled_scheduled_course_id ===
-        selectedDestinationCourseId.value
+    if (!lookupResult.value || !selectedSession.value) return false;
+    return lookupResult.value.enrolled_scheduled_course_ids.includes(
+        selectedSession.value.id,
     );
 });
 
 // Registrar asistencia desde el módulo administrativo
-function registerAttendance(status: 'presente' | 'tardanza' = 'presente') {
-    if (!lookupResult.value || !selectedSession.value) return;
+async function registerAttendance(status: 'presente' | 'tardanza' = 'presente') {
+    if (!lookupResult.value || !selectedSession.value) {
+        emit('notify', 'Seleccione una sesión de destino válida para marcar la asistencia.');
+        return;
+    }
 
     const student = lookupResult.value;
     const session = selectedSession.value;
-    const nowTime = new Date().toLocaleTimeString('es-PE', {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+    const isRegular = isMatchingCourse.value;
 
-    // Verificar si ya está en la lista de la sesión
-    const existingIndex = session.students.findIndex(
-        (s) => s.document_number === student.document_number,
-    );
+    const noteText = customCrossNotes.value.trim()
+        ? `${crossAttendanceReason.value}: ${customCrossNotes.value.trim()}`
+        : crossAttendanceReason.value;
 
-    if (isMatchingCourse.value) {
-        // Coincidencia exacta regular
-        if (existingIndex >= 0) {
-            session.students[existingIndex].status = status;
-            session.students[existingIndex].registered_at = nowTime;
-        } else {
-            session.students.push({
-                student_id: student.id,
-                full_name: student.full_name,
-                document_number: student.document_number,
-                career_name: student.career_name,
-                is_cross_attendance: false,
-                status: status,
-                registered_at: nowTime,
-                notes: null,
-            });
-        }
+    isSubmittingAttendance.value = true;
+    try {
+        await api.post('/api/admin/asistencias', {
+            scheduled_course_id: session.id,
+            student_id: student.id,
+            date: selectedDate.value,
+            status,
+            origin_scheduled_course_id: isRegular
+                ? null
+                : student.enrolled_scheduled_course_id,
+            notes: isRegular ? null : noteText,
+        });
+
         emit(
             'notify',
-            `Asistencia registrada para ${student.full_name} (${status.toUpperCase()}) en ${session.course_name}.`,
+            isRegular
+                ? `Asistencia registrada para ${student.full_name} (${status.toUpperCase()}) en ${session.course_name}.`
+                : `Asistencia autorizada para ${student.full_name} en ${session.course_name} (${noteText}).`,
         );
-    } else {
-        // Asistencia Modificada / Cruzada / Fecha Anterior (origin_scheduled_course_id en BD)
-        const noteText = customCrossNotes.value.trim()
-            ? `${crossAttendanceReason.value}: ${customCrossNotes.value.trim()}`
-            : crossAttendanceReason.value;
 
-        if (existingIndex >= 0) {
-            session.students[existingIndex].status = status;
-            session.students[existingIndex].is_cross_attendance = true;
-            session.students[existingIndex].origin_scheduled_course_id =
-                student.enrolled_scheduled_course_id;
-            session.students[existingIndex].origin_course_name =
-                student.enrolled_course_name;
-            session.students[existingIndex].notes = noteText;
-            session.students[existingIndex].registered_at = nowTime;
-        } else {
-            session.students.push({
-                student_id: student.id,
-                full_name: student.full_name,
-                document_number: student.document_number,
-                career_name: student.career_name,
-                is_cross_attendance: true,
-                origin_scheduled_course_id:
-                    student.enrolled_scheduled_course_id,
-                origin_course_name: student.enrolled_course_name,
-                status: status,
-                registered_at: nowTime,
-                notes: noteText,
-            });
-        }
+        dniInput.value = '';
+        lookupResult.value = null;
+        lookupHasSearched.value = false;
+        customCrossNotes.value = '';
+        await fetchSessions();
+    } catch (err) {
         emit(
             'notify',
-            `Asistencia autorizada para ${student.full_name} en ${session.course_name} (${noteText}).`,
+            getApiErrorMessage(err, 'No se pudo registrar la asistencia.'),
         );
+    } finally {
+        isSubmittingAttendance.value = false;
     }
-
-    // Limpiar entrada
-    dniInput.value = '';
-    lookupResult.value = null;
-    lookupHasSearched.value = false;
-    customCrossNotes.value = '';
-    selectedDestinationCourseId.value = null;
 }
 
 // --- MODAL DE PASAR LISTA COMPLETA ---
@@ -588,107 +386,94 @@ const modalLookupSearched = ref(false);
 const modalCrossReason = ref('Recuperación de clase');
 const modalCustomNotes = ref('');
 
-function searchStudentInModal() {
-    modalLookupSearched.value = true;
+async function searchStudentInModal() {
     const cleanDni = modalDniInput.value.trim();
-    if (!cleanDni) {
-        modalLookupResult.value = null;
+    if (cleanDni.length < 6) {
+        emit('notify', 'Ingrese un número de documento válido (mínimo 6 caracteres).');
         return;
     }
-    const found = studentsDirectory.value.find(
-        (s) => s.document_number === cleanDni,
-    );
-    modalLookupResult.value = found || null;
-}
-
-function quickFillModalDni(dni: string) {
-    modalDniInput.value = dni;
-    searchStudentInModal();
+    modalLookupSearched.value = true;
+    try {
+        const res = await api.get<ApiAttendanceStudentLookupResponse>(
+            '/api/admin/asistencias/buscar-dni',
+            {
+                document: cleanDni,
+                date: selectedDate.value,
+            },
+        );
+        modalLookupResult.value = mapLookupResponse(
+            res,
+            activeRollCallSession.value?.id,
+        );
+    } catch (err) {
+        modalLookupResult.value = null;
+        emit(
+            'notify',
+            getApiErrorMessage(err, 'Error al buscar al estudiante por documento.'),
+        );
+    }
 }
 
 const isModalMatchingCourse = computed(() => {
     if (!modalLookupResult.value || !activeRollCallSession.value) return false;
-    return (
-        modalLookupResult.value.enrolled_scheduled_course_id ===
-        activeRollCallSession.value.id
+    return modalLookupResult.value.enrolled_scheduled_course_ids.includes(
+        activeRollCallSession.value.id,
     );
 });
 
-function registerModalAttendance(status: 'presente' | 'tardanza' = 'presente') {
+async function registerModalAttendance(
+    status: 'presente' | 'tardanza' = 'presente',
+) {
     if (!modalLookupResult.value || !activeRollCallSession.value) return;
     const student = modalLookupResult.value;
     const session = activeRollCallSession.value;
-    const nowTime = new Date().toLocaleTimeString('es-PE', {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
-    const existingIndex = session.students.findIndex(
-        (s) => s.document_number === student.document_number,
-    );
+    const isRegular = isModalMatchingCourse.value;
 
-    if (isModalMatchingCourse.value) {
-        if (existingIndex >= 0) {
-            session.students[existingIndex].status = status;
-            session.students[existingIndex].registered_at = nowTime;
-        } else {
-            session.students.push({
-                student_id: student.id,
-                full_name: student.full_name,
-                document_number: student.document_number,
-                career_name: student.career_name,
-                is_cross_attendance: false,
-                status: status,
-                registered_at: nowTime,
-                notes: null,
-            });
-        }
+    const noteText = modalCustomNotes.value.trim()
+        ? `${modalCrossReason.value}: ${modalCustomNotes.value.trim()}`
+        : modalCrossReason.value;
+
+    isSubmittingAttendance.value = true;
+    try {
+        await api.post('/api/admin/asistencias', {
+            scheduled_course_id: session.id,
+            student_id: student.id,
+            date: selectedDate.value,
+            status,
+            origin_scheduled_course_id: isRegular
+                ? null
+                : student.enrolled_scheduled_course_id,
+            notes: isRegular ? null : noteText,
+        });
+
         emit(
             'notify',
-            `Asistencia registrada para ${student.full_name} (${status.toUpperCase()}).`,
+            isRegular
+                ? `Asistencia registrada para ${student.full_name} (${status.toUpperCase()}).`
+                : `Asistencia cruzada autorizada para ${student.full_name} en ${session.course_name}.`,
         );
-    } else {
-        const noteText = modalCustomNotes.value.trim()
-            ? `${modalCrossReason.value}: ${modalCustomNotes.value.trim()}`
-            : modalCrossReason.value;
 
-        if (existingIndex >= 0) {
-            session.students[existingIndex].status = status;
-            session.students[existingIndex].is_cross_attendance = true;
-            session.students[existingIndex].origin_scheduled_course_id =
-                student.enrolled_scheduled_course_id;
-            session.students[existingIndex].origin_course_name =
-                student.enrolled_course_name;
-            session.students[existingIndex].notes = noteText;
-            session.students[existingIndex].registered_at = nowTime;
-        } else {
-            session.students.push({
-                student_id: student.id,
-                full_name: student.full_name,
-                document_number: student.document_number,
-                career_name: student.career_name,
-                is_cross_attendance: true,
-                origin_scheduled_course_id:
-                    student.enrolled_scheduled_course_id,
-                origin_course_name: student.enrolled_course_name,
-                status: status,
-                registered_at: nowTime,
-                notes: noteText,
-            });
-        }
+        modalDniInput.value = '';
+        modalLookupResult.value = null;
+        modalLookupSearched.value = false;
+        modalCustomNotes.value = '';
+        await fetchSessions();
+    } catch (err) {
         emit(
             'notify',
-            `Asistencia cruzada autorizada para ${student.full_name} en ${session.course_name}.`,
+            getApiErrorMessage(err, 'No se pudo registrar la asistencia del estudiante.'),
         );
+    } finally {
+        isSubmittingAttendance.value = false;
     }
-
-    modalDniInput.value = '';
-    modalLookupResult.value = null;
-    modalLookupSearched.value = false;
-    modalCustomNotes.value = '';
 }
 
 function openRollCallModal(session: AttendanceSessionItem) {
     activeRollCallSession.value = session;
+    isModalDniPanelOpen.value = false;
+    modalDniInput.value = '';
+    modalLookupResult.value = null;
+    modalLookupSearched.value = false;
     isRollCallModalOpen.value = true;
 }
 
@@ -717,20 +502,51 @@ function markAllPresent() {
     });
     emit(
         'notify',
-        `Todos los alumnos de "${activeRollCallSession.value.course_name}" marcados como presentes.`,
+        `Todos los alumnos de "${activeRollCallSession.value.course_name}" marcados como presentes. Guarde la nómina para confirmar.`,
     );
 }
 
-function saveRollCall() {
+async function saveRollCall() {
     if (!activeRollCallSession.value) return;
-    const presentCount = activeRollCallSession.value.students.filter(
-        (s) => s.status === 'presente' || s.status === 'tardanza',
-    ).length;
-    emit(
-        'notify',
-        `Nómina guardada: ${presentCount} presentes en ${activeRollCallSession.value.course_name}.`,
-    );
-    isRollCallModalOpen.value = false;
+    const session = activeRollCallSession.value;
+
+    if (session.students.length === 0) {
+        isRollCallModalOpen.value = false;
+        return;
+    }
+
+    isSavingRollCall.value = true;
+    try {
+        await api.post('/api/admin/asistencias/nomina', {
+            scheduled_course_id: session.id,
+            date: selectedDate.value,
+            entries: session.students.map((s) => ({
+                student_id: s.student_id,
+                status: s.status,
+                origin_scheduled_course_id: s.is_cross_attendance
+                    ? (s.origin_scheduled_course_id ?? null)
+                    : null,
+                notes: s.notes ?? null,
+            })),
+        });
+
+        const presentCount = session.students.filter(
+            (s) => s.status === 'presente' || s.status === 'tardanza',
+        ).length;
+        emit(
+            'notify',
+            `Nómina guardada: ${presentCount} presentes en ${session.course_name}.`,
+        );
+        isRollCallModalOpen.value = false;
+        await fetchSessions();
+    } catch (err) {
+        emit(
+            'notify',
+            getApiErrorMessage(err, 'No se pudo guardar la nómina de asistencia.'),
+        );
+    } finally {
+        isSavingRollCall.value = false;
+    }
 }
 </script>
 
@@ -1003,19 +819,21 @@ function saveRollCall() {
                 >
                     <div class="text-xs text-slate-600">
                         El estudiante está registrado en su grupo oficial:
-                        <strong>{{ selectedSession.course_name }}</strong
+                        <strong>{{ selectedSession?.course_name }}</strong
                         >.
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
                         <button
+                            :disabled="isSubmittingAttendance"
                             @click="registerAttendance('presente')"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2e8b57] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#257347]"
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2e8b57] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#257347] disabled:opacity-50"
                         >
                             ✓ Marcar Presente
                         </button>
                         <button
+                            :disabled="isSubmittingAttendance"
                             @click="registerAttendance('tardanza')"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700"
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 disabled:opacity-50"
                         >
                             ⏱ Tardanza
                         </button>
@@ -1029,10 +847,13 @@ function saveRollCall() {
                     >
                         <div class="flex items-center gap-1.5 font-bold">
                             <span>⚠️ Excepción de Asistencia:</span>
-                            <span
+                            <span v-if="selectedSession"
                                 >Asistirá a "{{ selectedSession.course_name }}"
                                 ({{ selectedSession.classroom_name }} -
                                 {{ selectedSession.branch_name }})</span
+                            >
+                            <span v-else
+                                >No hay sesiones disponibles para la fecha seleccionada.</span
                             >
                         </div>
                         <p class="text-[11px] text-amber-800">
@@ -1151,8 +972,15 @@ function saveRollCall() {
                     />
                 </div>
 
-                <!-- Filtros rápidos por estado de horario -->
+                <!-- Filtros rápidos por fecha y estado de horario -->
                 <div class="flex flex-wrap items-center gap-2">
+                    <input
+                        v-model="selectedDate"
+                        type="date"
+                        :max="todayInPeru"
+                        title="Fecha de la sesión de asistencia"
+                        class="cursor-pointer rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 focus:border-[#2e8b57] focus:bg-white focus:outline-none"
+                    />
                     <button
                         @click="sessionFilter = 'all'"
                         :class="[
@@ -1404,7 +1232,7 @@ function saveRollCall() {
                                         <button
                                             v-if="
                                                 session.id !==
-                                                selectedSession.id
+                                                selectedSession?.id
                                             "
                                             @click="
                                                 setTargetSession(session.id)
@@ -1664,27 +1492,6 @@ function saveRollCall() {
                             </button>
                         </div>
 
-                        <!-- Botones de ejemplo rápido en el modal -->
-                        <div
-                            class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500"
-                        >
-                            <span>Demostración con 1 clic:</span>
-                            <button
-                                type="button"
-                                @click="quickFillModalDni('34567890')"
-                                class="cursor-pointer rounded border border-amber-300 bg-amber-100 px-2 py-0.5 font-mono font-bold text-amber-900 transition hover:bg-amber-200"
-                            >
-                                34567890 (⚠️ Alumno de otro curso)
-                            </button>
-                            <button
-                                type="button"
-                                @click="quickFillModalDni('76543210')"
-                                class="cursor-pointer rounded bg-slate-200 px-2 py-0.5 font-mono font-bold text-slate-800 transition hover:bg-slate-300"
-                            >
-                                76543210 (Regular)
-                            </button>
-                        </div>
-
                         <!-- Resultado búsqueda en el modal -->
                         <div
                             v-if="modalLookupSearched && modalLookupResult"
@@ -1919,10 +1726,11 @@ function saveRollCall() {
                         Cerrar
                     </button>
                     <button
+                        :disabled="isSavingRollCall"
                         @click="saveRollCall"
-                        class="cursor-pointer rounded-lg bg-[#2e8b57] px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#257347]"
+                        class="cursor-pointer rounded-lg bg-[#2e8b57] px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#257347] disabled:opacity-50"
                     >
-                        Guardar Registro de Asistencia
+                        {{ isSavingRollCall ? 'Guardando...' : 'Guardar Registro de Asistencia' }}
                     </button>
                 </div>
             </div>

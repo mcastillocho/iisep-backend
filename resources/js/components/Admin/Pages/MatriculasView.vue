@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { router, useForm, usePage } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import { api, getApiErrorMessage, useApiForm } from '../../../lib/api';
 import {
     hasActiveEnrollmentInBranch,
     isStudentInBranch,
@@ -172,6 +173,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
     (e: 'notify', message: string): void;
+    (e: 'refresh'): void;
     (e: 'update:selectedBranchId', branchId: number | 'all'): void;
 }>();
 
@@ -241,6 +243,18 @@ function formatPeruDate(dateString: string): string {
 type ViewMode = 'students_list' | 'student_detail' | 'enrollment_wizard';
 const currentView = ref<ViewMode>('students_list');
 const selectedStudent = ref<StudentRecord | null>(null);
+
+watch(
+    () => props.students,
+    (list) => {
+        if (selectedStudent.value) {
+            const fresh = list.find((s) => s.id === selectedStudent.value?.id);
+            if (fresh) {
+                selectedStudent.value = fresh;
+            }
+        }
+    },
+);
 
 // ========================================================
 // BÚSQUEDA Y FILTROS DE ALUMNOS
@@ -348,7 +362,19 @@ const guardianFoundName = ref('');
 let studentDniTimer: ReturnType<typeof setTimeout> | null = null;
 let guardianDniTimer: ReturnType<typeof setTimeout> | null = null;
 
-const studentForm = useForm({
+interface DniLookupResponse {
+    found: boolean;
+    student_id?: number | null;
+    full_name?: string;
+    first_name?: string;
+    paternal_surname?: string;
+    maternal_surname?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    enrolled_course_ids?: number[];
+}
+
+const studentForm = useApiForm({
     id: 0,
     first_name: '',
     paternal_surname: '',
@@ -373,10 +399,11 @@ function handleStudentFormDniInput() {
         if (studentDniTimer) clearTimeout(studentDniTimer);
         studentDniTimer = setTimeout(async () => {
             try {
-                const res = await fetch(`/admin/alumnos/buscar-dni?document=${encodeURIComponent(doc)}`);
-                const data = await res.json();
+                const data = await api.get<DniLookupResponse>('/api/admin/alumnos/buscar-dni', {
+                    document: doc,
+                });
                 if (data.found) {
-                    existingStudentDniName.value = data.full_name;
+                    existingStudentDniName.value = data.full_name || '';
                     studentForm.errors.document = `El DNI ya pertenece a ${data.full_name}.`;
                 }
             } catch {
@@ -397,10 +424,11 @@ function handleGuardianFormDniInput() {
         if (guardianDniTimer) clearTimeout(guardianDniTimer);
         guardianDniTimer = setTimeout(async () => {
             try {
-                const res = await fetch(`/admin/alumnos/buscar-dni?document=${encodeURIComponent(doc)}`);
-                const data = await res.json();
+                const data = await api.get<DniLookupResponse>('/api/admin/alumnos/buscar-dni', {
+                    document: doc,
+                });
                 if (data.found) {
-                    guardianFoundName.value = data.full_name;
+                    guardianFoundName.value = data.full_name || '';
                     studentForm.guardian_first_name = data.first_name || '';
                     studentForm.guardian_paternal_surname = data.paternal_surname || '';
                     studentForm.guardian_maternal_surname = data.maternal_surname || '';
@@ -482,23 +510,19 @@ function saveStudent() {
     }
 
     if (isEditingStudent.value) {
-        studentForm.put(`/admin/alumnos/${studentForm.id}`, {
-            preserveScroll: true,
+        void studentForm.put(`/api/admin/alumnos/${studentForm.id}`, {
             onSuccess: () => {
                 showStudentModal.value = false;
                 emit('notify', `Datos del alumno ${studentForm.first_name} ${studentForm.paternal_surname} actualizados.`);
-                if (selectedStudent.value && selectedStudent.value.id === studentForm.id) {
-                    const updated = props.students.find((s) => s.id === studentForm.id);
-                    if (updated) selectedStudent.value = updated;
-                }
+                emit('refresh');
             },
         });
     } else {
-        studentForm.post('/admin/alumnos', {
-            preserveScroll: true,
+        void studentForm.post('/api/admin/alumnos', {
             onSuccess: () => {
                 showStudentModal.value = false;
                 emit('notify', `Alumno ${studentForm.first_name} ${studentForm.paternal_surname} registrado con éxito.`);
+                emit('refresh');
             },
         });
     }
@@ -517,7 +541,7 @@ const dniLookupStatus = ref<'idle' | 'found' | 'not_found'>('idle');
 const studentPreviousCourseIds = ref<number[]>([]);
 let dniLookupTimer: ReturnType<typeof setTimeout> | null = null;
 
-const enrollmentForm = useForm({
+const enrollmentForm = useApiForm({
     scheduled_course_id: 1,
     first_name: '',
     paternal_surname: '',
@@ -636,14 +660,28 @@ async function searchStudentDni() {
     if (doc.length < 6) return;
     isSearchingDni.value = true;
     try {
-        const res = await fetch(`/admin/alumnos/buscar-dni?document=${encodeURIComponent(doc)}`);
-        const data = await res.json();
+        const data = await api.get<DniLookupResponse>('/api/admin/alumnos/buscar-dni', {
+            document: doc,
+        });
         if (data.found) {
             dniLookupStatus.value = 'found';
             enrollmentForm.first_name = data.first_name || '';
             enrollmentForm.paternal_surname = data.paternal_surname || '';
             enrollmentForm.maternal_surname = data.maternal_surname || '';
-            studentPreviousCourseIds.value = data.enrolled_course_ids || [];
+            const matchedStudent = data.student_id
+                ? props.students.find((s) => s.id === data.student_id)
+                : undefined;
+            if (matchedStudent) {
+                studentPreviousCourseIds.value = matchedStudent.enrollments
+                    .filter((e) => e.status !== 'retirado' && e.status !== 'anulado')
+                    .map((e) => e.course_id)
+                    .filter((id): id is number => typeof id === 'number');
+            } else {
+                const scMap = new Map(props.scheduledCourses.map((sc) => [sc.id, sc.course_id]));
+                studentPreviousCourseIds.value = (data.enrolled_course_ids || []).map(
+                    (id) => scMap.get(id) ?? id,
+                );
+            }
             recalculateCourseSuggestion();
         } else {
             dniLookupStatus.value = 'not_found';
@@ -734,14 +772,12 @@ function saveNewEnrollment() {
         emit('notify', 'Por favor seleccione un horario aperturado disponible en la sede.');
         return;
     }
-    enrollmentForm.post('/admin/matriculas', {
-        preserveScroll: true,
+    void enrollmentForm.post('/api/admin/matriculas', {
         onSuccess: () => {
             const fullName = `${enrollmentForm.first_name} ${enrollmentForm.paternal_surname}`.trim();
             emit('notify', `Matrícula registrada con éxito para ${fullName}.`);
+            emit('refresh');
             if (selectedStudent.value) {
-                const updated = props.students.find((s) => s.id === selectedStudent.value?.id);
-                if (updated) selectedStudent.value = updated;
                 currentView.value = 'student_detail';
             } else {
                 currentView.value = 'students_list';
@@ -794,46 +830,44 @@ function openChangeStatusModal(record: EnrollmentRecord | StudentEnrollmentItem,
     showChangeStatusModal.value = true;
 }
 
-function applyStatusChange() {
+async function applyStatusChange() {
     if (!selectedEnrollment.value) return;
 
-    router.put(
-        `/admin/matriculas/${selectedEnrollment.value.id}/status`,
-        {
+    try {
+        await api.put(`/api/admin/matriculas/${selectedEnrollment.value.id}/status`, {
             status: newStatusToApply.value,
             notes: statusChangeNotes.value,
-        },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                showChangeStatusModal.value = false;
-                emit('notify', `Estado de ${selectedEnrollment.value?.student_full_name} actualizado.`);
-                if (selectedStudent.value) {
-                    const enr = selectedStudent.value.enrollments.find((e) => e.id === selectedEnrollment.value?.id);
-                    if (enr) {
-                        enr.status = newStatusToApply.value;
-                        enr.notes = statusChangeNotes.value;
-                    }
-                }
-            },
-        },
-    );
+        });
+        showChangeStatusModal.value = false;
+        emit('notify', `Estado de ${selectedEnrollment.value.student_full_name} actualizado.`);
+        if (selectedStudent.value) {
+            const enr = selectedStudent.value.enrollments.find((e) => e.id === selectedEnrollment.value?.id);
+            if (enr) {
+                enr.status = newStatusToApply.value;
+                enr.notes = statusChangeNotes.value;
+            }
+        }
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err, 'No se pudo actualizar el estado de la matrícula.'));
+    }
 }
 
-function withdrawEnrollment(enr: { id: number; course_name: string }, studentName?: string) {
+async function withdrawEnrollment(enr: { id: number; course_name: string }, studentName?: string) {
     if (!canEnroll.value) return;
     const name = studentName || selectedStudent.value?.full_name || 'el estudiante';
     if (!confirm(`¿Está seguro de retirar la matrícula de "${name}" en ${enr.course_name}?`)) return;
 
-    router.delete(`/admin/matriculas/${enr.id}`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            emit('notify', `Matrícula retirada del sistema.`);
-            if (selectedStudent.value) {
-                selectedStudent.value.enrollments = selectedStudent.value.enrollments.filter((e) => e.id !== enr.id);
-            }
-        },
-    });
+    try {
+        await api.delete(`/api/admin/matriculas/${enr.id}`);
+        emit('notify', `Matrícula retirada del sistema.`);
+        if (selectedStudent.value) {
+            selectedStudent.value.enrollments = selectedStudent.value.enrollments.filter((e) => e.id !== enr.id);
+        }
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err, 'No se pudo retirar la matrícula.'));
+    }
 }
 </script>
 

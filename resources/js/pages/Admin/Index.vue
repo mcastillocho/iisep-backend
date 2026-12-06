@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
 import OfertaAcademicaView from '../../components/Admin/Pages/OfertaAcademicaView.vue';
 import SedesAulasView from '../../components/Admin/Pages/SedesAulasView.vue';
@@ -12,6 +12,7 @@ import MatriculasView, {
     type TeacherItem,
 } from '../../components/Admin/Pages/MatriculasView.vue';
 import AsistenciasView from '../../components/Admin/Pages/AsistenciasView.vue';
+import { api, getApiErrorMessage } from '../../lib/api';
 
 // --- INTERFACES ---
 
@@ -51,7 +52,7 @@ interface Career {
     id: number;
     name: string;
     description: string;
-    available_branch_ids: number[]; // Sedes marcables
+    available_branch_ids: number[];
     modules: CareerModuleItem[];
 }
 
@@ -76,6 +77,37 @@ interface CourseItem {
     scheduled_courses_count?: number;
 }
 
+interface AdminKpiSummary {
+    date: string;
+    branch_id: number | null;
+    active_branches: number;
+    active_classrooms: number;
+    total_classroom_capacity: number;
+    active_careers: number;
+    active_modules: number;
+    active_courses: number;
+    active_workshops: number;
+    active_scheduled_courses: number;
+    upcoming_scheduled_courses: number;
+    active_enrollments: number;
+    pre_enrollments: number;
+    completed_enrollments: number;
+    occupancy_percentage: number;
+    total_students: number;
+    active_student_careers: number;
+    reserved_student_careers: number;
+    graduated_student_careers: number;
+    active_teachers: number;
+    active_staff: number;
+    today_attendances_total: number;
+    today_attendances_present: number;
+    today_attendances_late: number;
+    today_attendances_absent: number;
+    today_attendances_justified: number;
+    today_cross_attendances: number;
+    today_attendance_rate: number;
+}
+
 // --- ESTADOS DE NAVEGACIÓN ---
 type MainTab =
     | 'infraestructura'
@@ -84,7 +116,7 @@ type MainTab =
     | 'aperturas'
     | 'asistencia'
     | 'resumen';
-const activeMainTab = ref<MainTab>('infraestructura');
+const activeMainTab = ref<MainTab>('resumen');
 const isMobileSidebarOpen = ref(false);
 
 const page = usePage();
@@ -112,18 +144,107 @@ interface Props {
     students?: StudentRecord[];
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    branches: () => [],
+    classrooms: () => [],
+    careers: () => [],
+    allModulesPool: () => [],
+    coursesList: () => [],
+    teachers: () => [],
+    scheduledCourses: () => [],
+    enrollments: () => [],
+    students: () => [],
+});
 
-// Datos de Sedes, Aulas y Oferta Académica obtenidos exclusivamente de la base de datos
-const branches = computed<Branch[]>(() => props.branches ?? []);
-const classrooms = computed<Classroom[]>(() => props.classrooms ?? []);
-const careers = computed<Career[]>(() => props.careers ?? []);
-const allModulesPool = computed<ModuleItem[]>(() => props.allModulesPool ?? []);
-const coursesList = computed<CourseItem[]>(() => props.coursesList ?? []);
-const teachers = computed<TeacherItem[]>(() => props.teachers ?? []);
-const scheduledCourses = computed<ScheduledCourseItem[]>(() => props.scheduledCourses ?? []);
-const enrollments = computed<EnrollmentRecord[]>(() => props.enrollments ?? []);
-const students = computed<StudentRecord[]>(() => props.students ?? []);
+const branches = ref<Branch[]>(props.branches);
+const classrooms = ref<Classroom[]>(props.classrooms);
+const careers = ref<Career[]>(props.careers);
+const allModulesPool = ref<ModuleItem[]>(props.allModulesPool);
+const coursesList = ref<CourseItem[]>(props.coursesList);
+const teachers = ref<TeacherItem[]>(props.teachers);
+const scheduledCourses = ref<ScheduledCourseItem[]>(props.scheduledCourses);
+const enrollments = ref<EnrollmentRecord[]>(props.enrollments);
+const students = ref<StudentRecord[]>(props.students);
+
+const kpi = ref<AdminKpiSummary | null>(null);
+const isLoadingKpi = ref(false);
+
+async function loadBranchesAndClassrooms() {
+    try {
+        const [branchesRes, classroomsRes] = await Promise.all([
+            api.get<{
+                data: Array<{
+                    id: number;
+                    name: string;
+                    code: string;
+                    address: string | null;
+                    phone: string | null;
+                    classrooms_count?: number;
+                    total_capacity?: number;
+                }>;
+            }>('/api/admin/sedes'),
+            api.get<{
+                data: Array<{
+                    id: number;
+                    branch_id: number;
+                    branch_name: string | null;
+                    name: string;
+                    capacity: number | null;
+                    schedules_count?: number;
+                }>;
+            }>('/api/admin/aulas'),
+        ]);
+
+        branches.value = (branchesRes.data ?? []).map((b) => ({
+            id: b.id,
+            name: b.name,
+            code: b.code,
+            address: b.address ?? '',
+            phone: b.phone ?? '',
+            classrooms_count: b.classrooms_count,
+            total_capacity: b.total_capacity,
+        }));
+
+        classrooms.value = (classroomsRes.data ?? []).map((c) => ({
+            id: c.id,
+            branch_id: c.branch_id,
+            branch_name: c.branch_name ?? '',
+            name: c.name,
+            capacity: c.capacity ?? null,
+            schedules_count: c.schedules_count,
+        }));
+    } catch (err) {
+        triggerToast(getApiErrorMessage(err, 'No se pudieron cargar las sedes y aulas.'));
+    }
+}
+
+async function loadKpi() {
+    isLoadingKpi.value = true;
+    try {
+        kpi.value = await api.get<AdminKpiSummary>('/api/admin/kpi', {
+            branch_id:
+                selectedBranchId.value !== 'all'
+                    ? selectedBranchId.value
+                    : undefined,
+        });
+    } catch (err) {
+        triggerToast(getApiErrorMessage(err, 'No se pudieron cargar los indicadores KPI.'));
+    } finally {
+        isLoadingKpi.value = false;
+    }
+}
+
+async function refreshDashboard() {
+    await Promise.all([loadBranchesAndClassrooms(), loadKpi()]);
+}
+
+onMounted(() => {
+    void refreshDashboard();
+});
+
+watch(selectedBranchId, () => {
+    void loadKpi();
+});
 
 function handleMainTabChange(tab: string) {
     if (tab === 'curricular') {
@@ -347,6 +468,7 @@ function triggerToast(msg: string) {
                         :classrooms="classrooms"
                         v-model:selected-branch-id="selectedBranchId"
                         @notify="triggerToast"
+                        @refresh="refreshDashboard"
                     />
                 </div>
 
@@ -359,6 +481,7 @@ function triggerToast(msg: string) {
                         :all-modules-pool="allModulesPool"
                         :courses-list="coursesList"
                         @notify="triggerToast"
+                        @refresh="refreshDashboard"
                     />
                 </div>
 
@@ -374,6 +497,7 @@ function triggerToast(msg: string) {
                         :students="students"
                         :selected-branch-id="selectedBranchId"
                         @notify="triggerToast"
+                        @refresh="refreshDashboard"
                     />
                 </div>
 
@@ -388,6 +512,7 @@ function triggerToast(msg: string) {
                         :enrollments="enrollments"
                         :selected-branch-id="selectedBranchId"
                         @notify="triggerToast"
+                        @refresh="refreshDashboard"
                     />
                 </div>
 
@@ -400,56 +525,116 @@ function triggerToast(msg: string) {
                     />
                 </div>
 
-                <!-- 5. SECCIÓN: RESUMEN Y AUDITORÍA DE CONVALIDACIONES -->
+                <!-- 6. SECCIÓN: RESUMEN Y KPIS EN TIEMPO REAL (/api/admin/kpi) -->
                 <div v-if="activeMainTab === 'resumen'" class="space-y-6">
-                    <div class="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
                         <div
                             class="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs"
                         >
                             <span
                                 class="text-xs font-bold text-slate-500 uppercase"
-                                >Aulas Operativas</span
+                                >Sedes &amp; Aulas Operativas</span
                             >
                             <div
                                 class="mt-1 text-2xl font-black text-slate-900"
                             >
-                                {{ classrooms.length }} Ambientes
+                                {{ kpi?.active_classrooms ?? classrooms.length }} Ambientes
                             </div>
-                            <span class="text-xs font-semibold text-emerald-600"
-                                >En ambas sedes</span
-                            >
+                            <span class="text-xs font-semibold text-emerald-600">
+                                {{ kpi?.active_branches ?? branches.length }} sedes &bull; Aforo total:
+                                {{ kpi?.total_classroom_capacity ?? 0 }}
+                            </span>
                         </div>
+
                         <div
                             class="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs"
                         >
                             <span
                                 class="text-xs font-bold text-slate-500 uppercase"
-                                >Sedes Presenciales</span
+                                >Matrículas Activas</span
                             >
                             <div
                                 class="mt-1 text-2xl font-black text-[#2e8b57]"
                             >
-                                {{ branches.length }} Sedes
+                                {{ kpi?.active_enrollments ?? 0 }} Activas
                             </div>
-                            <span class="text-xs text-slate-500"
-                                >Comas y Puente Piedra</span
-                            >
+                            <span class="text-xs text-slate-500">
+                                {{ kpi?.pre_enrollments ?? 0 }} preinscritas &bull; Ocupación:
+                                {{ kpi?.occupancy_percentage ?? 0 }}%
+                            </span>
                         </div>
+
                         <div
                             class="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs"
                         >
                             <span
                                 class="text-xs font-bold text-slate-500 uppercase"
-                                >Cursos & Talleres</span
+                                >Asistencia de Hoy</span
                             >
                             <div
                                 class="mt-1 text-2xl font-black text-slate-900"
                             >
-                                {{ coursesList.length }} Unidades
+                                {{ kpi?.today_attendance_rate ?? 0 }}%
                             </div>
-                            <span class="text-xs font-semibold text-purple-700"
-                                >Duración en semanas</span
+                            <span class="text-xs font-semibold text-emerald-600">
+                                {{ kpi?.today_attendances_present ?? 0 }} presentes &bull;
+                                {{ kpi?.today_attendances_late ?? 0 }} tardanzas &bull;
+                                {{ kpi?.today_attendances_absent ?? 0 }} faltas
+                            </span>
+                        </div>
+
+                        <div
+                            class="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs"
+                        >
+                            <span
+                                class="text-xs font-bold text-slate-500 uppercase"
+                                >Estudiantes &amp; Carreras</span
                             >
+                            <div
+                                class="mt-1 text-2xl font-black text-slate-900"
+                            >
+                                {{ kpi?.total_students ?? 0 }} Alumnos
+                            </div>
+                            <span class="text-xs text-slate-500">
+                                {{ kpi?.active_student_careers ?? 0 }} cursando carrera &bull;
+                                {{ kpi?.graduated_student_careers ?? 0 }} egresados
+                            </span>
+                        </div>
+
+                        <div
+                            class="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs"
+                        >
+                            <span
+                                class="text-xs font-bold text-slate-500 uppercase"
+                                >Oferta &amp; Aperturas</span
+                            >
+                            <div
+                                class="mt-1 text-2xl font-black text-slate-900"
+                            >
+                                {{ kpi?.active_scheduled_courses ?? 0 }} En Curso
+                            </div>
+                            <span class="text-xs font-semibold text-purple-700">
+                                {{ kpi?.active_careers ?? 0 }} carreras &bull;
+                                {{ kpi?.active_courses ?? 0 }} cursos &bull;
+                                {{ kpi?.active_workshops ?? 0 }} talleres
+                            </span>
+                        </div>
+
+                        <div
+                            class="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs"
+                        >
+                            <span
+                                class="text-xs font-bold text-slate-500 uppercase"
+                                >Plana Docente &amp; Staff</span
+                            >
+                            <div
+                                class="mt-1 text-2xl font-black text-slate-900"
+                            >
+                                {{ kpi?.active_teachers ?? 0 }} Docentes
+                            </div>
+                            <span class="text-xs text-slate-500">
+                                {{ kpi?.active_staff ?? 0 }} administrativos activos
+                            </span>
                         </div>
                     </div>
 

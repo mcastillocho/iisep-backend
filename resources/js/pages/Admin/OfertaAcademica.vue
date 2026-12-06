@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import OfertaAcademicaView, {
     Branch,
     Career,
@@ -8,6 +8,7 @@ import OfertaAcademicaView, {
     ModuleItem,
 } from '../../components/Admin/Pages/OfertaAcademicaView.vue';
 import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
+import { api, getApiErrorMessage } from '../../lib/api';
 
 interface Props {
     branches?: Branch[];
@@ -18,11 +19,78 @@ interface Props {
 
 const props = defineProps<Props>();
 
-// Datos obtenidos exclusivamente de la base de datos
-const branches = computed<Branch[]>(() => props.branches ?? []);
-const careers = computed<Career[]>(() => props.careers ?? []);
-const allModulesPool = computed<ModuleItem[]>(() => props.allModulesPool ?? []);
-const coursesList = computed<CourseItem[]>(() => props.coursesList ?? []);
+const branches = ref<Branch[]>(props.branches ?? []);
+const careers = ref<Career[]>(props.careers ?? []);
+const allModulesPool = ref<ModuleItem[]>(props.allModulesPool ?? []);
+const coursesList = ref<CourseItem[]>(props.coursesList ?? []);
+
+async function fetchOfferData() {
+    try {
+        const [branchesRes, careersRes, modulesRes, coursesRes] = await Promise.all([
+            api.get<{ data: Array<Branch & { address: string | null; phone: string | null }> }>('/api/admin/sedes'),
+            api.get<{ data: Array<any> }>('/api/admin/carreras'),
+            api.get<{ data: Array<any> }>('/api/admin/modulos'),
+            api.get<{ data: Array<any> }>('/api/admin/talleres'),
+        ]);
+
+        branches.value = branchesRes.data.map((b) => ({
+            ...b,
+            address: b.address ?? '',
+            phone: b.phone ?? '',
+        }));
+
+        careers.value = careersRes.data.map((c) => ({
+            id: c.id,
+            name: c.name,
+            description: c.description ?? '',
+            duration_in_weeks: c.duration_in_weeks ?? undefined,
+            available_branch_ids: c.available_branch_ids ?? [],
+            students_count: c.students_count ?? 0,
+            has_dependencies: (c.students_count ?? 0) > 0,
+            modules: (c.modules ?? []).map((m: any, idx: number) => ({
+                id: m.id,
+                name: m.name,
+                duration_in_weeks: m.duration_in_weeks ?? 8,
+                order: m.order ?? idx + 1,
+            })),
+        }));
+
+        allModulesPool.value = modulesRes.data.map((m) => ({
+            id: m.id,
+            name: m.name,
+            description: m.description ?? '',
+            duration_in_weeks: m.duration_in_weeks ?? 8,
+            careers_associated: (m.careers ?? []).map((c: any) => c.name),
+            courses_count: m.courses_count ?? (m.courses?.length ?? 0),
+            has_dependencies: (m.courses_count ?? 0) > 0 || (m.careers_count ?? 0) > 0,
+            courses: (m.courses ?? []).map((c: any) => ({
+                id: c.id,
+                name: c.name,
+                description: c.description ?? '',
+                duration_in_weeks: c.duration_in_weeks ?? 4,
+                is_workshop: Boolean(c.is_workshop),
+            })),
+        }));
+
+        coursesList.value = coursesRes.data.map((c) => ({
+            id: c.id,
+            module_id: c.module_id ?? null,
+            module_name: c.module_name ?? undefined,
+            name: c.name,
+            description: c.description ?? '',
+            duration_in_weeks: c.duration_in_weeks ?? 4,
+            is_workshop: Boolean(c.is_workshop),
+            scheduled_courses_count: c.scheduled_courses_count ?? 0,
+            has_scheduled_courses: (c.scheduled_courses_count ?? 0) > 0,
+        }));
+    } catch (err) {
+        triggerToast(getApiErrorMessage(err, 'Error al cargar la oferta académica desde la API.'));
+    }
+}
+
+onMounted(() => {
+    void fetchOfferData();
+});
 
 type CurricularTab = 'carreras' | 'modulos' | 'talleres';
 const activeCurricularTab = ref<CurricularTab>('carreras');
@@ -215,6 +283,7 @@ function triggerToast(message: string) {
                     :courses-list="coursesList"
                     :selected-branch-id="selectedBranchId"
                     @notify="triggerToast"
+                    @refresh="fetchOfferData"
                 />
             </main>
         </div>

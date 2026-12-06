@@ -1,19 +1,46 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AsistenciasView from '../../components/Admin/Pages/AsistenciasView.vue';
 import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
+import { api, getApiErrorMessage } from '../../lib/api';
 
 interface Branch {
     id: number;
     name: string;
     code: string;
+    address: string;
+    phone: string;
 }
 
-const branches = ref<Branch[]>([
-    { id: 1, name: 'Sede Comas', code: 'COM' },
-    { id: 2, name: 'Sede Puente Piedra', code: 'PUP' },
-]);
+const branches = ref<Branch[]>([]);
+
+async function loadBranches() {
+    try {
+        const res = await api.get<{
+            data: Array<{
+                id: number;
+                name: string;
+                code: string;
+                address: string | null;
+                phone: string | null;
+            }>;
+        }>('/api/admin/sedes');
+        branches.value = (res.data ?? []).map((b) => ({
+            id: b.id,
+            name: b.name,
+            code: b.code,
+            address: b.address ?? '',
+            phone: b.phone ?? '',
+        }));
+    } catch (err) {
+        triggerToast(getApiErrorMessage(err, 'No se pudieron cargar las sedes.'));
+    }
+}
+
+onMounted(() => {
+    void loadBranches();
+});
 
 type CurricularTab = 'carreras' | 'modulos' | 'talleres';
 const activeCurricularTab = ref<CurricularTab>('carreras');
@@ -48,7 +75,7 @@ function handleMainTabChange(tab: string) {
     } else if (tab === 'matriculas') {
         router.visit('/admin/matriculas');
     } else if (tab === 'aperturas') {
-        router.visit('/admin/matriculas');
+        router.visit('/admin/matriculas?tab=aperturas');
     } else if (tab === 'asistencia') {
         activeMainTab.value = 'asistencia';
     } else {

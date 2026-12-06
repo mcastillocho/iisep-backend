@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import SedesAulasView, {
     Branch,
     Classroom,
 } from '../../components/Admin/Pages/SedesAulasView.vue';
 import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
+import { api, getApiErrorMessage } from '../../lib/api';
 
 interface Props {
     branches?: Branch[];
@@ -16,10 +17,9 @@ interface Props {
 
 const props = defineProps<Props>();
 
-// Datos obtenidos exclusivamente de la base de datos
-const branches = computed<Branch[]>(() => props.branches ?? []);
-const selectedBranch = computed<Branch | null>(() => props.selectedBranch ?? null);
-const classrooms = computed<Classroom[]>(() => props.classrooms ?? []);
+const branches = ref<Branch[]>(props.branches ?? []);
+const selectedBranch = ref<Branch | null>(props.selectedBranch ?? null);
+const classrooms = ref<Classroom[]>(props.classrooms ?? []);
 
 type CurricularTab = 'carreras' | 'modulos' | 'talleres';
 const activeCurricularTab = ref<CurricularTab>('carreras');
@@ -36,22 +36,57 @@ const userStaffBranchId = computed<number | null>(() => {
 
 const canViewAllBranches = computed(() => userStaffBranchId.value === null);
 
-// Sincronizado con la ruta actual (/admin/sedes vs /admin/sedes/{branch})
+const currentBranchSelection = ref<number | 'all'>(
+    props.selectedBranch?.id ?? (userStaffBranchId.value !== null ? userStaffBranchId.value : 'all'),
+);
+
+async function fetchSedesAulas() {
+    try {
+        const listRes = await api.get<{ data: Branch[] }>('/api/admin/sedes');
+        branches.value = listRes.data.map((b) => ({
+            ...b,
+            address: b.address ?? '',
+            phone: b.phone ?? '',
+        }));
+
+        if (currentBranchSelection.value !== 'all') {
+            const detailRes = await api.get<{ data: Branch & { classrooms?: Classroom[] } }>(
+                `/api/admin/sedes/${currentBranchSelection.value}`,
+            );
+            selectedBranch.value = {
+                ...detailRes.data,
+                address: detailRes.data.address ?? '',
+                phone: detailRes.data.phone ?? '',
+            };
+            classrooms.value = (detailRes.data.classrooms ?? []).map((c) => ({
+                ...c,
+                branch_name: detailRes.data.name,
+            }));
+        } else {
+            selectedBranch.value = null;
+            const roomsRes = await api.get<{ data: Classroom[] }>('/api/admin/aulas');
+            classrooms.value = roomsRes.data;
+        }
+    } catch (err) {
+        triggerToast(getApiErrorMessage(err, 'Error al cargar sedes y aulas desde la API.'));
+    }
+}
+
+onMounted(() => {
+    void fetchSedesAulas();
+});
+
+watch(currentBranchSelection, () => {
+    void fetchSedesAulas();
+});
+
 const selectedBranchId = computed<number | 'all'>({
-    get: () => {
-        if (selectedBranch.value) return selectedBranch.value.id;
-        return userStaffBranchId.value !== null ? userStaffBranchId.value : 'all';
-    },
+    get: () => currentBranchSelection.value,
     set: (value: number | 'all') => {
-        if (value === 'all') {
-            if (canViewAllBranches.value) {
-                router.visit('/admin/sedes');
-            }
+        if (value === 'all' && !canViewAllBranches.value) {
             return;
         }
-        if (selectedBranch.value?.id !== value) {
-            router.visit(`/admin/sedes/${value}`);
-        }
+        currentBranchSelection.value = value;
     },
 });
 
@@ -225,6 +260,7 @@ function triggerToast(message: string) {
                     :initial-editing="props.initialEditing ?? false"
                     v-model:selected-branch-id="selectedBranchId"
                     @notify="triggerToast"
+                    @refresh="fetchSedesAulas"
                 />
             </main>
         </div>

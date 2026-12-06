@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { router, useForm, usePage } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import { api, getApiErrorMessage, useApiForm } from '../../../lib/api';
 
 interface AuthStaff {
     id?: number;
@@ -91,6 +92,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
     (e: 'update:activeTab', tab: CurricularTab): void;
     (e: 'notify', message: string): void;
+    (e: 'refresh'): void;
 }>();
 
 // Control de Perfiles y Autorizaciones para Talleres
@@ -117,7 +119,7 @@ const canManageCareers = computed(() => isCoordinador.value || isAdmin.value);
 // --- MODAL DE TALLER / CURSO (CREAR / EDITAR) ---
 const showWorkshopModal = ref(false);
 const editingWorkshopId = ref<number | null>(null);
-const workshopForm = useForm({
+const workshopForm = useApiForm({
     name: '',
     description: '',
     duration_in_weeks: 4,
@@ -146,20 +148,20 @@ function openEditWorkshopModal(curso: CourseItem) {
     showWorkshopModal.value = true;
 }
 
-function saveWorkshop() {
+async function saveWorkshop() {
     if (!workshopForm.name.trim()) return;
 
     const label = workshopForm.is_workshop ? 'Taller' : 'Curso';
 
     if (editingWorkshopId.value) {
-        workshopForm.put(`/admin/talleres/${editingWorkshopId.value}`, {
-            preserveScroll: true,
+        await workshopForm.put(`/api/admin/talleres/${editingWorkshopId.value}`, {
             onSuccess: () => {
                 emit(
                     'notify',
                     `${label} "${workshopForm.name}" actualizado con éxito.`,
                 );
                 showWorkshopModal.value = false;
+                emit('refresh');
             },
             onError: (errors) => {
                 const firstError = Object.values(errors)[0];
@@ -167,8 +169,7 @@ function saveWorkshop() {
             },
         });
     } else {
-        workshopForm.post('/admin/talleres', {
-            preserveScroll: true,
+        await workshopForm.post('/api/admin/talleres', {
             onSuccess: () => {
                 emit(
                     'notify',
@@ -176,6 +177,7 @@ function saveWorkshop() {
                 );
                 showWorkshopModal.value = false;
                 workshopForm.reset();
+                emit('refresh');
             },
             onError: (errors) => {
                 const firstError = Object.values(errors)[0];
@@ -185,7 +187,7 @@ function saveWorkshop() {
     }
 }
 
-function deleteWorkshop(workshopId: number) {
+async function deleteWorkshop(workshopId: number) {
     const workshop = props.coursesList.find((c) => c.id === workshopId);
     if (!workshop) return;
     if (workshop.has_scheduled_courses || (workshop.scheduled_courses_count && workshop.scheduled_courses_count > 0)) {
@@ -195,16 +197,13 @@ function deleteWorkshop(workshopId: number) {
     if (!confirm(`¿Estás seguro de eliminar el taller "${workshop.name}"?`))
         return;
 
-    router.delete(`/admin/talleres/${workshopId}`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            emit('notify', `Taller "${workshop.name}" eliminado.`);
-        },
-        onError: (errors) => {
-            const firstError = Object.values(errors)[0];
-            if (firstError) emit('notify', String(firstError));
-        },
-    });
+    try {
+        await api.delete(`/api/admin/talleres/${workshopId}`);
+        emit('notify', `Taller "${workshop.name}" eliminado.`);
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err));
+    }
 }
 
 // --- VISTA DETALLADA / EDICIÓN DE MÓDULO FORMATIVO ---
@@ -284,11 +283,12 @@ function removeCourseFromModule(index: number) {
     editingModule.value.courses.splice(index, 1);
 }
 
-function saveModuleChanges() {
+async function saveModuleChanges() {
     if (!editingModule.value || !editingModule.value.name.trim()) return;
 
+    const currentName = editingModule.value.name.trim();
     const payload = {
-        name: editingModule.value.name.trim(),
+        name: currentName,
         description: editingModule.value.description
             ? editingModule.value.description.trim()
             : null,
@@ -296,42 +296,24 @@ function saveModuleChanges() {
         course_ids: editingModule.value.courses.map((c) => c.id),
     };
 
-    if (editingModule.value.id && editingModule.value.id > 0) {
-        router.put(`/admin/modulos/${editingModule.value.id}`, payload, {
-            preserveScroll: true,
-            onSuccess: () => {
-                emit(
-                    'notify',
-                    `Módulo "${editingModule.value?.name}" actualizado con éxito.`,
-                );
-                editingModule.value = null;
-            },
-            onError: (errors) => {
-                const firstError = Object.values(errors)[0];
-                if (firstError) emit('notify', String(firstError));
-            },
-        });
-    } else {
-        router.post('/admin/modulos', payload, {
-            preserveScroll: true,
-            onSuccess: () => {
-                emit(
-                    'notify',
-                    `Nuevo módulo "${editingModule.value?.name}" registrado con éxito.`,
-                );
-                editingModule.value = null;
-            },
-            onError: (errors) => {
-                const firstError = Object.values(errors)[0];
-                if (firstError) emit('notify', String(firstError));
-            },
-        });
+    try {
+        if (editingModule.value.id && editingModule.value.id > 0) {
+            await api.put(`/api/admin/modulos/${editingModule.value.id}`, payload);
+            emit('notify', `Módulo "${currentName}" actualizado con éxito.`);
+        } else {
+            await api.post('/api/admin/modulos', payload);
+            emit('notify', `Nuevo módulo "${currentName}" registrado con éxito.`);
+        }
+        editingModule.value = null;
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err));
     }
 }
 
 // --- MODAL RÁPIDO: CREAR MÓDULO DESDE LA EDICIÓN DE CARRERA ---
 const showQuickModuleModal = ref(false);
-const quickModuleForm = useForm({
+const quickModuleForm = useApiForm({
     name: '',
     duration_in_weeks: 8,
     description: '',
@@ -344,31 +326,23 @@ function openQuickModuleModal() {
     showQuickModuleModal.value = true;
 }
 
-function saveQuickModule() {
+async function saveQuickModule() {
     if (!quickModuleForm.name.trim()) return;
 
-    quickModuleForm.post('/admin/modulos', {
-        preserveScroll: true,
-        onSuccess: () => {
+    await quickModuleForm.post<{ data: { id: number; name: string; duration_in_weeks: number } }>('/api/admin/modulos', {
+        onSuccess: (res) => {
             emit('notify', `Módulo "${quickModuleForm.name}" creado con éxito.`);
             showQuickModuleModal.value = false;
-            if (editingCareer.value) {
-                const found =
-                    props.allModulesPool.find(
-                        (m) =>
-                            m.name.trim().toLowerCase() ===
-                            quickModuleForm.name.trim().toLowerCase(),
-                    ) ?? props.allModulesPool[props.allModulesPool.length - 1];
-                if (found) {
-                    editingCareer.value.modules.push({
-                        id: found.id,
-                        name: found.name,
-                        duration_in_weeks: found.duration_in_weeks,
-                        order: editingCareer.value.modules.length + 1,
-                    });
-                }
+            if (editingCareer.value && res?.data) {
+                editingCareer.value.modules.push({
+                    id: res.data.id,
+                    name: res.data.name,
+                    duration_in_weeks: res.data.duration_in_weeks,
+                    order: editingCareer.value.modules.length + 1,
+                });
             }
             quickModuleForm.reset();
+            emit('refresh');
         },
         onError: (errors) => {
             const firstError = Object.values(errors)[0];
@@ -379,7 +353,7 @@ function saveQuickModule() {
 
 // --- MODAL RÁPIDO: CREAR CURSO / TALLER DESDE LA EDICIÓN DE MÓDULO ---
 const showQuickCourseModal = ref(false);
-const quickCourseForm = useForm({
+const quickCourseForm = useApiForm({
     name: '',
     duration_in_weeks: 4,
     description: '',
@@ -394,7 +368,7 @@ function openQuickCourseModal() {
     showQuickCourseModal.value = true;
 }
 
-function saveQuickCourse() {
+async function saveQuickCourse() {
     if (!quickCourseForm.name.trim()) return;
 
     const payload = {
@@ -410,39 +384,28 @@ function saveQuickCourse() {
                 : null,
     };
 
-    router.post('/admin/talleres', payload, {
-        preserveScroll: true,
-        onSuccess: () => {
-            const label = quickCourseForm.is_workshop ? 'Taller' : 'Curso';
-            emit('notify', `${label} "${quickCourseForm.name}" creado con éxito.`);
-            showQuickCourseModal.value = false;
-            if (editingModule.value) {
-                const found =
-                    props.coursesList.find(
-                        (c) =>
-                            c.name.trim().toLowerCase() ===
-                            quickCourseForm.name.trim().toLowerCase(),
-                    ) ?? props.coursesList[props.coursesList.length - 1];
-                if (found) {
-                    editingModule.value.courses.push({
-                        id: found.id,
-                        name: found.name,
-                        description: found.description || '',
-                        duration_in_weeks: found.duration_in_weeks,
-                        is_workshop: found.is_workshop,
-                    });
-                }
-            }
-            quickCourseForm.reset();
-        },
-        onError: (errors) => {
-            const firstError = Object.values(errors)[0];
-            if (firstError) emit('notify', String(firstError));
-        },
-    });
+    try {
+        const res = await api.post<{ data: { id: number; name: string; description: string | null; duration_in_weeks: number; is_workshop: boolean } }>('/api/admin/talleres', payload);
+        const label = quickCourseForm.is_workshop ? 'Taller' : 'Curso';
+        emit('notify', `${label} "${quickCourseForm.name}" creado con éxito.`);
+        showQuickCourseModal.value = false;
+        if (editingModule.value && res?.data) {
+            editingModule.value.courses.push({
+                id: res.data.id,
+                name: res.data.name,
+                description: res.data.description || '',
+                duration_in_weeks: res.data.duration_in_weeks,
+                is_workshop: res.data.is_workshop,
+            });
+        }
+        quickCourseForm.reset();
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err));
+    }
 }
 
-function deleteModule(moduleId: number) {
+async function deleteModule(moduleId: number) {
     const mod = props.allModulesPool.find((m) => m.id === moduleId);
     if (!mod) return;
     if (
@@ -457,16 +420,13 @@ function deleteModule(moduleId: number) {
     }
     if (!confirm(`¿Estás seguro de eliminar el módulo "${mod.name}"?`)) return;
 
-    router.delete(`/admin/modulos/${moduleId}`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            emit('notify', `Módulo "${mod.name}" eliminado.`);
-        },
-        onError: (errors) => {
-            const firstError = Object.values(errors)[0];
-            if (firstError) emit('notify', String(firstError));
-        },
-    });
+    try {
+        await api.delete(`/api/admin/modulos/${moduleId}`);
+        emit('notify', `Módulo "${mod.name}" eliminado.`);
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err));
+    }
 }
 
 // Pestaña activa interna (sincronizada con v-model si se pasa)
@@ -519,11 +479,12 @@ function cancelCareerEditing() {
     editingCareer.value = null;
 }
 
-function saveCareerChanges() {
+async function saveCareerChanges() {
     if (!editingCareer.value || !editingCareer.value.name.trim()) return;
 
+    const currentName = editingCareer.value.name.trim();
     const payload = {
-        name: editingCareer.value.name.trim(),
+        name: currentName,
         description: editingCareer.value.description
             ? editingCareer.value.description.trim()
             : null,
@@ -538,40 +499,22 @@ function saveCareerChanges() {
         })),
     };
 
-    if (editingCareer.value.id && editingCareer.value.id > 0) {
-        router.put(`/admin/carreras/${editingCareer.value.id}`, payload, {
-            preserveScroll: true,
-            onSuccess: () => {
-                emit(
-                    'notify',
-                    `Carrera "${editingCareer.value?.name}" actualizada con éxito.`,
-                );
-                editingCareer.value = null;
-            },
-            onError: (errors) => {
-                const firstError = Object.values(errors)[0];
-                if (firstError) emit('notify', String(firstError));
-            },
-        });
-    } else {
-        router.post('/admin/carreras', payload, {
-            preserveScroll: true,
-            onSuccess: () => {
-                emit(
-                    'notify',
-                    `Nueva carrera "${editingCareer.value?.name}" registrada con éxito.`,
-                );
-                editingCareer.value = null;
-            },
-            onError: (errors) => {
-                const firstError = Object.values(errors)[0];
-                if (firstError) emit('notify', String(firstError));
-            },
-        });
+    try {
+        if (editingCareer.value.id && editingCareer.value.id > 0) {
+            await api.put(`/api/admin/carreras/${editingCareer.value.id}`, payload);
+            emit('notify', `Carrera "${currentName}" actualizada con éxito.`);
+        } else {
+            await api.post('/api/admin/carreras', payload);
+            emit('notify', `Nueva carrera "${currentName}" registrada con éxito.`);
+        }
+        editingCareer.value = null;
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err));
     }
 }
 
-function deleteCareer(careerId: number) {
+async function deleteCareer(careerId: number) {
     const car = props.careers.find((c) => c.id === careerId);
     if (!car) return;
     if (
@@ -585,16 +528,13 @@ function deleteCareer(careerId: number) {
     }
     if (!confirm(`¿Estás seguro de eliminar la carrera "${car.name}"?`)) return;
 
-    router.delete(`/admin/carreras/${careerId}`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            emit('notify', `Carrera "${car.name}" eliminada.`);
-        },
-        onError: (errors) => {
-            const firstError = Object.values(errors)[0];
-            if (firstError) emit('notify', String(firstError));
-        },
-    });
+    try {
+        await api.delete(`/api/admin/carreras/${careerId}`);
+        emit('notify', `Carrera "${car.name}" eliminada.`);
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err));
+    }
 }
 
 function moveModuleUp(index: number) {

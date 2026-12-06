@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AperturasView from '../../components/Admin/Pages/AperturasView.vue';
 import MatriculasView, {
     Branch,
@@ -13,20 +13,66 @@ import MatriculasView, {
     TeacherItem,
 } from '../../components/Admin/Pages/MatriculasView.vue';
 import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
+import { fetchAdminMatriculasDataset } from '../../lib/adminMappers';
+import { getApiErrorMessage } from '../../lib/api';
 
 interface Props {
-    branches: Branch[];
-    classrooms: Classroom[];
+    branches?: Branch[];
+    classrooms?: Classroom[];
     careers?: CareerOption[];
-    coursesList: CourseOption[];
-    teachers: TeacherItem[];
-    scheduledCourses: ScheduledCourseItem[];
-    enrollments: EnrollmentRecord[];
+    coursesList?: CourseOption[];
+    teachers?: TeacherItem[];
+    scheduledCourses?: ScheduledCourseItem[];
+    enrollments?: EnrollmentRecord[];
     students?: StudentRecord[];
     initialTab?: 'inscripciones' | 'aperturas';
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    branches: () => [],
+    classrooms: () => [],
+    careers: () => [],
+    coursesList: () => [],
+    teachers: () => [],
+    scheduledCourses: () => [],
+    enrollments: () => [],
+    students: () => [],
+});
+
+const branches = ref<Branch[]>(props.branches);
+const classrooms = ref<Classroom[]>(props.classrooms);
+const careers = ref<CareerOption[]>(props.careers);
+const coursesList = ref<CourseOption[]>(props.coursesList);
+const teachers = ref<TeacherItem[]>(props.teachers);
+const scheduledCourses = ref<ScheduledCourseItem[]>(props.scheduledCourses);
+const enrollments = ref<EnrollmentRecord[]>(props.enrollments);
+const students = ref<StudentRecord[]>(props.students);
+const isLoadingApi = ref(false);
+
+async function loadFromApi() {
+    isLoadingApi.value = true;
+    try {
+        const dataset = await fetchAdminMatriculasDataset();
+        branches.value = dataset.branches;
+        classrooms.value = dataset.classrooms;
+        careers.value = dataset.careers;
+        coursesList.value = dataset.coursesList;
+        teachers.value = dataset.teachers;
+        scheduledCourses.value = dataset.scheduledCourses;
+        enrollments.value = dataset.enrollments;
+        students.value = dataset.students;
+    } catch (err) {
+        triggerToast(
+            getApiErrorMessage(err, 'No se pudieron cargar los datos de matrículas.'),
+        );
+    } finally {
+        isLoadingApi.value = false;
+    }
+}
+
+onMounted(() => {
+    void loadFromApi();
+});
 
 type CurricularTab = 'carreras' | 'modulos' | 'talleres';
 const activeCurricularTab = ref<CurricularTab>('carreras');
@@ -153,7 +199,7 @@ function triggerToast(message: string) {
             v-model:active-curricular-tab="activeCurricularTab"
             v-model:selected-branch-id="selectedBranchId"
             v-model:is-mobile-open="isMobileSidebarOpen"
-            :branches="props.branches"
+            :branches="branches"
             @update:active-main-tab="handleMainTabChange"
         />
 
@@ -174,7 +220,7 @@ function triggerToast(message: string) {
                             >
                                 &bull;
                                 {{
-                                    props.branches.find((b) => b.id === selectedBranchId)
+                                    branches.find((b) => b.id === selectedBranchId)
                                         ?.name
                                 }}
                             </span>
@@ -212,7 +258,7 @@ function triggerToast(message: string) {
                             >
                                 <option v-if="canViewAllBranches" :value="'all'">Todas las Sedes</option>
                                 <option
-                                    v-for="branch in (userStaffBranchId ? props.branches.filter(b => b.id === userStaffBranchId) : props.branches)"
+                                    v-for="branch in (userStaffBranchId ? branches.filter(b => b.id === userStaffBranchId) : branches)"
                                     :key="branch.id"
                                     :value="branch.id"
                                 >
@@ -228,27 +274,29 @@ function triggerToast(message: string) {
             <main class="mx-auto w-full max-w-7xl flex-1 space-y-6 p-8">
                 <AperturasView
                     v-if="activeMainTab === 'aperturas'"
-                    :branches="props.branches"
-                    :classrooms="props.classrooms"
-                    :courses="props.coursesList"
-                    :teachers="props.teachers"
-                    :scheduled-courses="props.scheduledCourses"
-                    :enrollments="props.enrollments"
+                    :branches="branches"
+                    :classrooms="classrooms"
+                    :courses="coursesList"
+                    :teachers="teachers"
+                    :scheduled-courses="scheduledCourses"
+                    :enrollments="enrollments"
                     :selected-branch-id="selectedBranchId"
                     @notify="triggerToast"
+                    @refresh="loadFromApi"
                 />
 
                 <MatriculasView
                     v-else
-                    :branches="props.branches"
-                    :classrooms="props.classrooms"
-                    :careers="props.careers"
-                    :courses="props.coursesList"
-                    :scheduled-courses="props.scheduledCourses"
-                    :enrollments="props.enrollments"
-                    :students="props.students"
+                    :branches="branches"
+                    :classrooms="classrooms"
+                    :careers="careers"
+                    :courses="coursesList"
+                    :scheduled-courses="scheduledCourses"
+                    :enrollments="enrollments"
+                    :students="students"
                     v-model:selected-branch-id="selectedBranchId"
                     @notify="triggerToast"
+                    @refresh="loadFromApi"
                 />
             </main>
         </div>

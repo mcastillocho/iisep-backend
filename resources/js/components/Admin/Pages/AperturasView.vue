@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, nextTick, ref, watch } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { api, getApiErrorMessage, useApiForm } from '../../../lib/api';
 
 export interface Branch {
     id: number;
@@ -108,6 +109,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
     (e: 'notify', message: string): void;
+    (e: 'refresh'): void;
 }>();
 
 // Auth y Roles
@@ -254,8 +256,20 @@ const isEditingOrCreating = ref(false);
 const editingScheduleCourseId = ref<number | null>(null);
 const currentEditingSched = ref<ScheduledCourseItem | null>(null);
 
+watch(
+    () => props.scheduledCourses,
+    (list) => {
+        if (editingScheduleCourseId.value !== null) {
+            const fresh = list.find((sc) => sc.id === editingScheduleCourseId.value);
+            if (fresh) {
+                currentEditingSched.value = fresh;
+            }
+        }
+    },
+);
+
 // Formulario de apertura: NO incluye end_date para evitar inyecciones
-const scheduleForm = useForm({
+const scheduleForm = useApiForm({
     course_id: 1,
     branch_id: 1,
     classroom_id: 1,
@@ -388,25 +402,25 @@ function saveScheduleCourse() {
 
     // Al enviar el formulario, el backend calcula automáticamente la fecha de fin
     if (editingScheduleCourseId.value) {
-        scheduleForm.put(`/admin/cursos-aperturados/${editingScheduleCourseId.value}`, {
-            preserveScroll: true,
+        void scheduleForm.put(`/api/admin/cursos-aperturados/${editingScheduleCourseId.value}`, {
             onSuccess: () => {
                 closeScheduleCourseView();
                 emit('notify', 'Curso aperturado y horario actualizados con éxito.');
+                emit('refresh');
             },
         });
     } else {
-        scheduleForm.post('/admin/cursos-aperturados', {
-            preserveScroll: true,
+        void scheduleForm.post('/api/admin/cursos-aperturados', {
             onSuccess: () => {
                 closeScheduleCourseView();
                 emit('notify', 'Curso aperturado exitosamente en la sede y aula asignada.');
+                emit('refresh');
             },
         });
     }
 }
 
-function deleteScheduleCourse(sched: ScheduledCourseItem) {
+async function deleteScheduleCourse(sched: ScheduledCourseItem) {
     if (!canManageAperturas.value) return;
     if (sched.enrolled_count > 0) {
         emit('notify', 'No se puede eliminar la apertura porque ya cuenta con estudiantes matriculados.');
@@ -414,12 +428,13 @@ function deleteScheduleCourse(sched: ScheduledCourseItem) {
     }
 
     if (confirm(`¿Está seguro de eliminar la apertura del curso "${sched.course_name}" en ${sched.branch_name}?`)) {
-        router.delete(`/admin/cursos-aperturados/${sched.id}`, {
-            preserveScroll: true,
-            onSuccess: () => {
-                emit('notify', 'Apertura de curso eliminada del sistema.');
-            },
-        });
+        try {
+            await api.delete(`/api/admin/cursos-aperturados/${sched.id}`);
+            emit('notify', 'Apertura de curso eliminada del sistema.');
+            emit('refresh');
+        } catch (err) {
+            emit('notify', getApiErrorMessage(err, 'No se pudo eliminar la apertura del curso.'));
+        }
     }
 }
 
@@ -433,14 +448,15 @@ const enrolledStudentsInEditingCourse = computed(() => {
     );
 });
 
-function removeStudentFromCourse(enrollmentId: number, studentName: string) {
+async function removeStudentFromCourse(enrollmentId: number, studentName: string) {
     if (!confirm(`¿Desea retirar la matrícula de "${studentName}" de este curso aperturado?`)) return;
-    router.delete(`/admin/matriculas/${enrollmentId}`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            emit('notify', `Matrícula de ${studentName} retirada.`);
-        },
-    });
+    try {
+        await api.delete(`/api/admin/matriculas/${enrollmentId}`);
+        emit('notify', `Matrícula de ${studentName} retirada.`);
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err, 'No se pudo retirar la matrícula.'));
+    }
 }
 
 // ========================================================
@@ -482,6 +498,17 @@ const quickModalAlreadyEnrolled = ref(false);
 const quickModalSubmitting = ref(false);
 const quickModalError = ref('');
 
+interface DniLookupResponse {
+    found: boolean;
+    full_name?: string;
+    first_name?: string;
+    paternal_surname?: string;
+    maternal_surname?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    already_enrolled?: boolean;
+}
+
 // Búsqueda directa desde la barra fija del padrón
 async function handleDniSearchAndEnroll() {
     const cleanDoc = quickDni.value.trim();
@@ -495,10 +522,10 @@ async function handleDniSearchAndEnroll() {
 
     quickSearching.value = true;
     try {
-        const res = await fetch(`/admin/alumnos/buscar-dni?document=${cleanDoc}&scheduled_course_id=${sched.id}`, {
-            headers: { Accept: 'application/json' },
+        const data = await api.get<DniLookupResponse>('/api/admin/alumnos/buscar-dni', {
+            document: cleanDoc,
+            scheduled_course_id: sched.id,
         });
-        const data = await res.json();
         quickSearching.value = false;
 
         if (data.found) {
@@ -508,27 +535,19 @@ async function handleDniSearchAndEnroll() {
             }
 
             // Estudiante registrado: se añade de inmediato al curso
-            router.post(
-                '/admin/matriculas',
-                {
+            try {
+                await api.post('/api/admin/matriculas', {
                     scheduled_course_id: sched.id,
                     student_document: cleanDoc,
-                    student_full_name: data.full_name,
                     enrollment_date: getPeruToday(),
                     status: 'activo',
-                },
-                {
-                    preserveScroll: true,
-                    onSuccess: () => {
-                        quickDni.value = '';
-                        emit('notify', `Estudiante ${data.full_name} matriculado exitosamente.`);
-                    },
-                    onError: (errs) => {
-                        const first = Object.values(errs)[0];
-                        if (first) emit('notify', String(first));
-                    },
-                },
-            );
+                });
+                quickDni.value = '';
+                emit('notify', `Estudiante ${data.full_name} matriculado exitosamente.`);
+                emit('refresh');
+            } catch (err) {
+                emit('notify', getApiErrorMessage(err, 'No se pudo matricular al estudiante.'));
+            }
         } else {
             // Estudiante NO registrado: abrir pop-up con advertencia
             unregisteredDni.value = cleanDoc;
@@ -549,9 +568,9 @@ async function handleDniSearchAndEnroll() {
             unregisteredErrorMsg.value = '';
             showUnregisteredStudentModal.value = true;
         }
-    } catch {
+    } catch (err) {
         quickSearching.value = false;
-        emit('notify', 'Error al verificar el DNI en el servidor.');
+        emit('notify', getApiErrorMessage(err, 'Error al verificar el DNI en el servidor.'));
     }
 }
 
@@ -569,10 +588,11 @@ function handleUnregisteredGuardianDniInput() {
         if (unregisteredGuardianDniTimer) clearTimeout(unregisteredGuardianDniTimer);
         unregisteredGuardianDniTimer = setTimeout(async () => {
             try {
-                const res = await fetch(`/admin/alumnos/buscar-dni?document=${encodeURIComponent(doc)}`);
-                const data = await res.json();
+                const data = await api.get<DniLookupResponse>('/api/admin/alumnos/buscar-dni', {
+                    document: doc,
+                });
                 if (data.found) {
-                    unregisteredGuardianFoundName.value = data.full_name;
+                    unregisteredGuardianFoundName.value = data.full_name || '';
                     unregisteredGuardianFirstName.value = data.first_name || '';
                     unregisteredGuardianPaternalSurname.value = data.paternal_surname || '';
                     unregisteredGuardianMaternalSurname.value = data.maternal_surname || '';
@@ -587,7 +607,7 @@ function handleUnregisteredGuardianDniInput() {
     }
 }
 
-function submitUnregisteredStudentEnrollment() {
+async function submitUnregisteredStudentEnrollment() {
     const sched = currentEditingSched.value || quickSelectedSched.value;
     if (!sched) return;
 
@@ -620,9 +640,8 @@ function submitUnregisteredStudentEnrollment() {
 
     const fullNamePreview = `${firstName} ${paternal} ${maternal}`.trim();
 
-    router.post(
-        '/admin/matriculas',
-        {
+    try {
+        await api.post('/api/admin/matriculas', {
             scheduled_course_id: sched.id,
             student_document: unregisteredDni.value,
             first_name: firstName,
@@ -640,22 +659,16 @@ function submitUnregisteredStudentEnrollment() {
             guardian_email: unregisteredGuardianEmail.value || undefined,
             enrollment_date: getPeruToday(),
             status: 'activo',
-        },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                showUnregisteredStudentModal.value = false;
-                isSubmittingUnregistered.value = false;
-                quickDni.value = '';
-                emit('notify', `Estudiante ${fullNamePreview} registrado y matriculado con éxito.`);
-            },
-            onError: (errs) => {
-                isSubmittingUnregistered.value = false;
-                const first = Object.values(errs)[0];
-                if (first) unregisteredErrorMsg.value = String(first);
-            },
-        },
-    );
+        });
+        showUnregisteredStudentModal.value = false;
+        quickDni.value = '';
+        emit('notify', `Estudiante ${fullNamePreview} registrado y matriculado con éxito.`);
+        emit('refresh');
+    } catch (err) {
+        unregisteredErrorMsg.value = getApiErrorMessage(err, 'No se pudo registrar la matrícula.');
+    } finally {
+        isSubmittingUnregistered.value = false;
+    }
 }
 
 // Modal alternativo rápido desde la tabla
@@ -683,14 +696,14 @@ async function checkQuickModalDni() {
 
     quickModalSearching.value = true;
     try {
-        const schedId = quickSelectedSched.value?.id || '';
-        const res = await fetch(`/admin/alumnos/buscar-dni?document=${clean}&scheduled_course_id=${schedId}`, {
-            headers: { Accept: 'application/json' },
+        const schedId = quickSelectedSched.value?.id;
+        const data = await api.get<DniLookupResponse>('/api/admin/alumnos/buscar-dni', {
+            document: clean,
+            scheduled_course_id: schedId,
         });
-        const data = await res.json();
         if (data.found) {
             quickModalStudentFound.value = true;
-            quickModalFullName.value = data.full_name;
+            quickModalFullName.value = data.full_name || '';
             quickModalAlreadyEnrolled.value = !!data.already_enrolled;
             if (data.already_enrolled) {
                 quickModalError.value = 'Este estudiante ya se encuentra matriculado en este curso.';
@@ -712,7 +725,7 @@ async function checkQuickModalDni() {
 
 watch(quickModalDni, (newVal) => {
     if (newVal.trim().length === 8) {
-        checkQuickModalDni();
+        void checkQuickModalDni();
     } else {
         quickModalStudentFound.value = null;
         quickModalAlreadyEnrolled.value = false;
@@ -720,7 +733,7 @@ watch(quickModalDni, (newVal) => {
     }
 });
 
-function submitQuickModalEnrollment() {
+async function submitQuickModalEnrollment() {
     const sched = quickSelectedSched.value;
     if (!sched) return;
 
@@ -744,9 +757,8 @@ function submitQuickModalEnrollment() {
         quickModalSubmitting.value = true;
         const fullNamePreview = `${firstName} ${paternal} ${maternal}`.trim();
 
-        router.post(
-            '/admin/matriculas',
-            {
+        try {
+            await api.post('/api/admin/matriculas', {
                 scheduled_course_id: sched.id,
                 student_document: doc,
                 first_name: firstName,
@@ -754,45 +766,32 @@ function submitQuickModalEnrollment() {
                 maternal_surname: maternal || undefined,
                 enrollment_date: getPeruToday(),
                 status: 'activo',
-            },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    showQuickDniModal.value = false;
-                    quickModalSubmitting.value = false;
-                    emit('notify', `Matrícula registrada exitosamente para ${fullNamePreview}.`);
-                },
-                onError: (errs) => {
-                    quickModalSubmitting.value = false;
-                    const first = Object.values(errs)[0];
-                    if (first) quickModalError.value = String(first);
-                },
-            },
-        );
+            });
+            showQuickDniModal.value = false;
+            emit('notify', `Matrícula registrada exitosamente para ${fullNamePreview}.`);
+            emit('refresh');
+        } catch (err) {
+            quickModalError.value = getApiErrorMessage(err, 'No se pudo registrar la matrícula.');
+        } finally {
+            quickModalSubmitting.value = false;
+        }
     } else {
         quickModalSubmitting.value = true;
-        router.post(
-            '/admin/matriculas',
-            {
+        try {
+            await api.post('/api/admin/matriculas', {
                 scheduled_course_id: sched.id,
                 student_document: doc,
                 enrollment_date: getPeruToday(),
                 status: 'activo',
-            },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    showQuickDniModal.value = false;
-                    quickModalSubmitting.value = false;
-                    emit('notify', `Matrícula registrada exitosamente en ${sched.course_name}.`);
-                },
-                onError: (errs) => {
-                    quickModalSubmitting.value = false;
-                    const first = Object.values(errs)[0];
-                    if (first) quickModalError.value = String(first);
-                },
-            },
-        );
+            });
+            showQuickDniModal.value = false;
+            emit('notify', `Matrícula registrada exitosamente en ${sched.course_name}.`);
+            emit('refresh');
+        } catch (err) {
+            quickModalError.value = getApiErrorMessage(err, 'No se pudo registrar la matrícula.');
+        } finally {
+            quickModalSubmitting.value = false;
+        }
     }
 }
 

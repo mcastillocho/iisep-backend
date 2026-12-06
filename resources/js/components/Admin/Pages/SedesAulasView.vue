@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { router, useForm, usePage } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import { api, getApiErrorMessage, useApiForm } from '../../../lib/api';
 
 export interface BranchClassroomSummary {
     id: number;
@@ -58,6 +59,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
     (e: 'update:selectedBranchId', branchId: number | 'all'): void;
     (e: 'notify', message: string): void;
+    (e: 'refresh'): void;
 }>();
 
 interface AuthStaff {
@@ -168,10 +170,8 @@ watch(
 function startEditingBranch(branch: Branch) {
     if (!canEditBranch.value) return;
 
-    // Si estamos en el resumen global (/admin/sedes) sin aulas cargadas, navegar al detalle en modo edición
-    if (props.selectedBranchId === 'all' && props.classrooms.length === 0) {
-        router.visit(`/admin/sedes/${branch.id}?edit=1`);
-        return;
+    if (props.selectedBranchId === 'all') {
+        emit('update:selectedBranchId', branch.id);
     }
 
     editingBranch.value = JSON.parse(JSON.stringify(branch));
@@ -183,37 +183,29 @@ function cancelBranchEditing() {
 
 const isSavingBranch = ref(false);
 
-function saveBranchChanges() {
+async function saveBranchChanges() {
     if (!editingBranch.value || isSavingBranch.value) return;
     const branchToSave = editingBranch.value;
     isSavingBranch.value = true;
 
-    router.put(
-        `/admin/sedes/${branchToSave.id}`,
-        {
+    try {
+        await api.put(`/api/admin/sedes/${branchToSave.id}`, {
             name: branchToSave.name,
             code: branchToSave.code,
             address: branchToSave.address,
             phone: branchToSave.phone,
-        },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                emit(
-                    'notify',
-                    `Sede "${branchToSave.name}" actualizada con éxito en la base de datos.`,
-                );
-                editingBranch.value = null;
-            },
-            onError: (errors) => {
-                const firstError = Object.values(errors)[0];
-                if (firstError) emit('notify', String(firstError));
-            },
-            onFinish: () => {
-                isSavingBranch.value = false;
-            },
-        },
-    );
+        });
+        emit(
+            'notify',
+            `Sede "${branchToSave.name}" actualizada con éxito en la base de datos.`,
+        );
+        editingBranch.value = null;
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err));
+    } finally {
+        isSavingBranch.value = false;
+    }
 }
 
 // Aulas pertenecientes a la sede en edición
@@ -232,9 +224,9 @@ const editingBranchTotalCapacity = computed(() => {
     );
 });
 
-// --- MODAL DE NUEVA SEDE (Conectado al Backend /admin/sedes) ---
+// --- MODAL DE NUEVA SEDE (Conectado a API REST /api/admin/sedes) ---
 const showNewBranchModal = ref(false);
-const newBranchForm = useForm({
+const newBranchForm = useApiForm({
     name: '',
     code: '',
     address: '',
@@ -247,11 +239,10 @@ function openNewBranchModal() {
     showNewBranchModal.value = true;
 }
 
-function saveNewBranch() {
+async function saveNewBranch() {
     if (!newBranchForm.name.trim()) return;
 
-    newBranchForm.post('/admin/sedes', {
-        preserveScroll: true,
+    await newBranchForm.post('/api/admin/sedes', {
         onSuccess: () => {
             emit(
                 'notify',
@@ -259,6 +250,7 @@ function saveNewBranch() {
             );
             showNewBranchModal.value = false;
             newBranchForm.reset();
+            emit('refresh');
         },
         onError: (errors) => {
             const firstError = Object.values(errors)[0];
@@ -270,10 +262,10 @@ function saveNewBranch() {
 }
 
 
-// --- MODAL DE AULA (CREAR / EDITAR) CONECTADO AL BACKEND ---
+// --- MODAL DE AULA (CREAR / EDITAR) CONECTADO A API REST ---
 const showClassroomModal = ref(false);
 const editingClassroomId = ref<number | null>(null);
-const classroomForm = useForm({
+const classroomForm = useApiForm({
     name: '',
     branch_id: 1,
     capacity: 30 as number | null,
@@ -305,16 +297,16 @@ function openEditClassroomModal(room: Classroom) {
     showClassroomModal.value = true;
 }
 
-function saveClassroom() {
+async function saveClassroom() {
     if (editingClassroomId.value) {
-        classroomForm.put(`/admin/aulas/${editingClassroomId.value}`, {
-            preserveScroll: true,
+        await classroomForm.put(`/api/admin/aulas/${editingClassroomId.value}`, {
             onSuccess: () => {
                 emit(
                     'notify',
                     `Aula "${classroomForm.name}" actualizada con éxito.`,
                 );
                 showClassroomModal.value = false;
+                emit('refresh');
             },
             onError: (errors) => {
                 const firstError = Object.values(errors)[0];
@@ -323,14 +315,14 @@ function saveClassroom() {
         });
     } else {
         if (!classroomForm.name.trim()) return;
-        classroomForm.post('/admin/aulas', {
-            preserveScroll: true,
+        await classroomForm.post('/api/admin/aulas', {
             onSuccess: () => {
                 emit(
                     'notify',
                     `Nueva aula "${classroomForm.name}" registrada con éxito.`,
                 );
                 showClassroomModal.value = false;
+                emit('refresh');
             },
             onError: (errors) => {
                 const firstError = Object.values(errors)[0];
@@ -340,7 +332,7 @@ function saveClassroom() {
     }
 }
 
-function deleteClassroom(roomId: number) {
+async function deleteClassroom(roomId: number) {
     const room = props.classrooms.find((c) => c.id === roomId);
     if (!room) return;
 
@@ -354,16 +346,13 @@ function deleteClassroom(roomId: number) {
 
     if (!confirm(`¿Estás seguro de eliminar el aula "${room.name}"?`)) return;
 
-    router.delete(`/admin/aulas/${roomId}`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            emit('notify', `Aula "${room.name}" eliminada.`);
-        },
-        onError: (errors) => {
-            const firstError = Object.values(errors)[0];
-            if (firstError) emit('notify', String(firstError));
-        },
-    });
+    try {
+        await api.delete(`/api/admin/aulas/${roomId}`);
+        emit('notify', `Aula "${room.name}" eliminada.`);
+        emit('refresh');
+    } catch (err) {
+        emit('notify', getApiErrorMessage(err));
+    }
 }
 
 // --- MODAL DE DISPONIBILIDAD DE AULA (CARGA BAJO DEMANDA) ---
@@ -381,13 +370,7 @@ async function viewRoomAvailability(room: Classroom) {
     isLoadingSchedules.value = true;
 
     try {
-        const res = await fetch(`/admin/aulas/${room.id}/horarios`, {
-            headers: { Accept: 'application/json' },
-        });
-        if (!res.ok) {
-            throw new Error('No se pudo obtener la disponibilidad del aula.');
-        }
-        const data = await res.json();
+        const data = await api.get<{ schedules?: ClassroomScheduleItem[] }>(`/api/admin/aulas/${room.id}/horarios`);
         roomSchedules.value = data.schedules ?? [];
     } catch {
         schedulesError.value = 'Error al cargar los horarios programados de esta aula.';
@@ -403,8 +386,8 @@ const filteredBranches = computed(() => {
     return props.branches.filter(
         (b) =>
             b.name.toLowerCase().includes(q) ||
-            b.code.toLowerCase().includes(q) ||
-            b.address.toLowerCase().includes(q),
+            (b.code ?? '').toLowerCase().includes(q) ||
+            (b.address ?? '').toLowerCase().includes(q),
     );
 });
 
