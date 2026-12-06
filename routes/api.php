@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\Admin\AttendanceController;
+use App\Http\Controllers\Api\Admin\StudentCareerController;
 use App\Http\Controllers\Api\Admin\TeacherController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,5 +28,13 @@ Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function
         Route::put('/{teacher}', [TeacherController::class, 'update'])->whereNumber('teacher')->name('update');
         Route::delete('/{teacher}', [TeacherController::class, 'destroy'])->whereNumber('teacher')->name('destroy');
         Route::patch('/{teacher}/reactivar', [TeacherController::class, 'restore'])->withTrashed()->whereNumber('teacher')->name('restore');
+    });
+
+    Route::prefix('student-careers')->name('student-careers.')->group(function (): void {
+        Route::get('/', [StudentCareerController::class, 'index'])->name('index');
+        Route::get('/{studentCareer}', [StudentCareerController::class, 'show'])->whereNumber('studentCareer')->name('show');
+        Route::post('/', [StudentCareerController::class, 'store'])->name('store');
+        Route::put('/{studentCareer}', [StudentCareerController::class, 'update'])->whereNumber('studentCareer')->name('update');
+        Route::delete('/{studentCareer}', [StudentCareerController::class, 'destroy'])->whereNumber('studentCareer')->name('destroy');
     });
 });

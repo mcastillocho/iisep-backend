@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">52</div><div class="lbl">Endpoints Registrados (39 web + 12 API JSON + /up)</div></div>
+      <div class="kpi k-green"><div class="num">57</div><div class="lbl">Endpoints Registrados (39 web + 17 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
       <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
-      <div class="kpi k-blue"><div class="num">6</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes (API REST JSON)</div></div>
+      <div class="kpi k-blue"><div class="num">5</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
+      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes + StudentCareers (REST)</div></div>
     </div>
   </div>
 </header>
@@ -532,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 51 variantes (52 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 56 variantes (57 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (51)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (56)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2430,6 +2430,104 @@
         <p class="v-desc">Reactiva un perfil docente dado de baja (<code>withTrashed</code>). Devuelve <code>422</code> si ya está activo o si su cuenta <code>User</code> base está eliminada.</p>
       </div>
     </div>
+
+    <!-- ============================================================ -->
+    <!-- GRUPO 9: ADMISIONES A CARRERAS (API REST JSON)               -->
+    <!-- ============================================================ -->
+    <div class="group-card">
+      <div class="group-head">
+        <div>
+          <h3>Endpoint Principal 9: Admisiones a Carreras (<code>/api/admin/student-careers/*</code>)</h3>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> (<code>ForceJsonResponse</code>) &bull; Controlador: <code>Api\Admin\StudentCareerController</code> &bull; Resource: <code>StudentCareerResource</code> &bull; Índice único parcial <code>uq_student_career</code></div>
+        </div>
+        <span class="badge b-ok">API REST JSON + Progreso Curricular + Auto-Vínculo Matrículas</span>
+      </div>
+
+      <!-- GET /api/admin/student-careers -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/student-careers</span>
+            <span class="v-name">api.admin.student-careers.index</span>
+            <span class="v-action">Api\Admin\StudentCareerController@index</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Staff N1–4 + Sede</span>
+          </div>
+        </div>
+        <p class="v-desc">Lista expedientes de admisión a carreras con <code>select()</code>, <code>with()</code> y <code>withCount('enrollments')</code>. Soporta <code>?branch_id</code>, <code>?career_id</code>, <code>?student_id</code>, <code>?status</code>, <code>?search</code> y <code>?per_page</code>.</p>
+      </div>
+
+      <!-- GET /api/admin/student-careers/{studentCareer} -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/student-careers/{studentCareer}</span>
+            <span class="v-name">api.admin.student-careers.show</span>
+            <span class="v-action">Api\Admin\StudentCareerController@show</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Progreso Curricular Real</span>
+          </div>
+        </div>
+        <p class="v-desc">Devuelve el detalle del expediente, sus matrículas vinculadas y el cálculo de avance curricular (<code>progress</code>: módulos completados, cursos completados/convalidados/en curso/pendientes y <code>completion_percentage</code>).</p>
+      </div>
+
+      <!-- POST /api/admin/student-careers -->
+      <div class="variant v-ok" data-status="ok" data-method="POST">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-post">POST</span>
+            <span class="v-uri">/api/admin/student-careers</span>
+            <span class="v-name">api.admin.student-careers.store</span>
+            <span class="v-action">Api\Admin\StudentCareerController@store</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON (201 / 200 Reactivación)</span>
+            <span class="badge b-ok">Auth: Secre / Coord / Admin</span>
+          </div>
+        </div>
+        <p class="v-desc">Admite un estudiante a una carrera verificando que la carrera esté habilitada en la sede (<code>branch_career</code>) y aplicando la jerarquía de estados. Si el expediente previo estaba <code>retirado</code>, lo reactiva limpiamente (HTTP 200).</p>
+      </div>
+
+      <!-- PUT /api/admin/student-careers/{studentCareer} -->
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-put">PUT</span>
+            <span class="v-uri">/api/admin/student-careers/{studentCareer}</span>
+            <span class="v-name">api.admin.student-careers.update</span>
+            <span class="v-action">Api\Admin\StudentCareerController@update</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Jerarquía de Estados + Traslado Admin</span>
+          </div>
+        </div>
+        <p class="v-desc">Actualiza <code>status</code>, <code>admission_date</code> o realiza traslado de sede (<code>branch_id</code>, solo Admin validando <code>branch_career</code>). Secre gestiona <code>activo</code>/<code>en_reserva</code>, Coord suma <code>retirado</code>/<code>egresado</code>, Admin suma <code>titulado</code>.</p>
+      </div>
+
+      <!-- DELETE /api/admin/student-careers/{studentCareer} -->
+      <div class="variant v-ok" data-status="ok" data-method="DELETE">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-delete">DELETE</span>
+            <span class="v-uri">/api/admin/student-careers/{studentCareer}</span>
+            <span class="v-name">api.admin.student-careers.destroy</span>
+            <span class="v-action">Api\Admin\StudentCareerController@destroy</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Solo Admin (N4)</span>
+          </div>
+        </div>
+        <p class="v-desc">Anula (<code>SoftDelete</code>) una admisión a carrera siempre que no tenga matrículas vinculadas (<code>422</code> si existen). El índice único parcial <code>uq_student_career</code> permite volver a admitir sin colisión.</p>
+      </div>
+    </div>
   </section>
 
   <!-- ===================================================================== -->
@@ -2534,7 +2632,7 @@
   <section id="sec-faltantes">
     <div class="sec-header">
       <h2><span class="sec-num">5</span> Endpoints y Módulos Pendientes / Faltantes (Tablas BD ya creadas sin CRUD)</h2>
-      <span class="badge b-miss">6 áreas pendientes detectadas</span>
+      <span class="badge b-miss">5 áreas pendientes detectadas</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2558,16 +2656,6 @@
             </td>
             <td>Nivel 4 (Solo Dirección General)</td>
             <td>Exigido en <code>ROLES_Y_PERMISOS.md</code>. Actualmente no se pueden dar de alta secretarias, recepcionistas ni coordinadores ni cambiar sus cargos/sedes. Requiere formalizar <code>StaffPosition</code> enum.</td>
-          </tr>
-          <tr class="row-blue">
-            <td><strong>4. Admisiones a Carreras</strong><br/>Tabla: <code>student_careers</code></td>
-            <td>
-              <code>POST /admin/alumnos/{student}/carreras</code><br/>
-              <code>PUT /admin/student-careers/{sc}</code><br/>
-              <code>DELETE /admin/student-careers/{sc}</code>
-            </td>
-            <td>Nivel 2–3 (Secretaría admite; Coord/Dir cambia a egresado/titulado)</td>
-            <td>La tabla <code>student_careers</code> existe con enum <code>StudentCareerStatus</code> y es FK de <code>enrollments.student_career_id</code>, pero <strong>nunca se crea desde ningún endpoint</strong> — rompiendo el seguimiento de egresados/titulados y la protección de borrado de carreras.</td>
           </tr>
           <tr class="row-blue">
             <td><strong>5. Ciclo de Vida de Alumnos</strong><br/>Tabla: <code>students</code></td>
@@ -2614,7 +2702,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">8 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">9 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2671,6 +2759,11 @@
             <td><code>TeacherTest.php</code> (5 tests)</td>
             <td><code>GET /api/admin/docentes</code>, <code>GET /api/admin/docentes/{teacher}</code>, <code>POST/PUT/DELETE /api/admin/docentes</code>, <code>PATCH /api/admin/docentes/{teacher}/reactivar</code></td>
             <td>Cubre permisos jerárquicos (Staff lectura, Coord/Admin creación/edición, solo Admin baja/reactivación), búsqueda, paginación, autogeneración de credenciales, vinculación multi-rol sin sobreescribir usuario, anti-escalamiento y bloqueo de baja con cursos vigentes.</td>
+          </tr>
+          <tr>
+            <td><code>StudentCareerTest.php</code> (5 tests)</td>
+            <td><code>GET /api/admin/student-careers</code>, <code>GET /{studentCareer}</code>, <code>POST/PUT/DELETE /api/admin/student-careers</code> + auto-vínculo en <code>POST /admin/matriculas</code></td>
+            <td>Cubre alcance por sede, filtros/paginación, cálculo real de progreso curricular por módulos/cursos, validación de <code>branch_career</code>, jerarquía de estados (Secre/Coord/Admin), reactivación tras <code>retirado</code>, traslado Admin, bloqueo de baja con matrículas, re-admisión con índice parcial y auto-vínculo de <code>student_career_id</code>.</td>
           </tr>
         </tbody>
       </table>

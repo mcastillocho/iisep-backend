@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\DayOfWeek;
 use App\Enums\DocumentType;
 use App\Enums\EnrollmentStatus;
+use App\Enums\StudentCareerStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Branch;
@@ -18,6 +19,7 @@ use App\Models\Enrollment;
 use App\Models\ScheduledCourse;
 use App\Models\Staff;
 use App\Models\Student;
+use App\Models\StudentCareer;
 use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -899,6 +901,16 @@ class ScheduledCourseController extends Controller
                 }
             }
 
+            $resolvedStudentCareerId = null;
+            if ($scheduledCourse->course->module_id !== null) {
+                $resolvedStudentCareerId = StudentCareer::query()
+                    ->where('student_id', $student->id)
+                    ->whereIn('status', [StudentCareerStatus::ACTIVO->value, StudentCareerStatus::EN_RESERVA->value])
+                    ->whereHas('career.modules', fn ($q) => $q->where('modules.id', $scheduledCourse->course->module_id))
+                    ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [$scheduledCourse->branch_id])
+                    ->value('id');
+            }
+
             $prevEnrollment = Enrollment::where('student_id', $student->id)
                 ->where('scheduled_course_id', $scheduledCourse->id)
                 ->first();
@@ -906,6 +918,7 @@ class ScheduledCourseController extends Controller
             if ($prevEnrollment) {
                 // Re-matrícula limpia tras estado retirado/anulado (evita colisión con uq_enrollment_student_course)
                 $prevEnrollment->update([
+                    'student_career_id' => $resolvedStudentCareerId,
                     'guardian_id' => $student->guardian_id,
                     'module_id' => $scheduledCourse->course->module_id,
                     'enrollment_date' => $enrollmentDate,
@@ -916,6 +929,7 @@ class ScheduledCourseController extends Controller
                 Enrollment::create([
                     'scheduled_course_id' => $scheduledCourse->id,
                     'student_id' => $student->id,
+                    'student_career_id' => $resolvedStudentCareerId,
                     'guardian_id' => $student->guardian_id,
                     'module_id' => $scheduledCourse->course->module_id,
                     'enrollment_date' => $enrollmentDate,

@@ -144,7 +144,7 @@
 │   │   ├── enrollment_date      (body, date, opc)   — Fecha de matrícula (default: hoy Lima).
 │   │   ├── status               (body, enum, opc)   — EnrollmentStatus (default: activo; restringido por cargo).
 │   │   ├── notes                (body, str, opc)    — Observaciones persistidas en enrollments.notes (max:1000).
-│   │   ├── 🔵 student_career_id (PENDIENTE)         — Se deja en null hasta implementar el módulo dedicado /admin/student-careers.
+│   │   ├── 🟢 student_career_id (AUTO-VINCULADO)    — Si el alumno tiene admisión activa/en_reserva en una carrera con el módulo del curso, se vincula automáticamente.
 │   │   └── 🟢 Re-matrícula limpia: si el alumno estaba retirado/anulado en esa apertura, reactiva el registro existente sin Error 500 SQL.
 │   ├── PUT  /admin/matriculas/{enrollment}/status   🟢 [auth + Jerarquía Sede: Secre (preinscrito/activo), Coord (+completado/convalidado/retirado), Admin (+anulado)] Cambia estado y observaciones de matrícula.
 │   │   ├── {enrollment}         (path, int, req)    — ID de la matrícula (whereNumber). Resuelve branch_id con withTrashed() (sin bypass si $branchId=null).
@@ -226,6 +226,20 @@
     │   └── ↳ Sincroniza `username` autogenerado `doc_<doc>` si cambia el documento; valida unicidad en `users` incluyendo `withTrashed`.
     ├── DELETE /api/admin/docentes/{teacher}         🟢 [auth + SOLO Admin General (Nivel 4)] Baja lógica solo del perfil `Teacher` (preserva `User` y otros roles). Bloquea (`422`) si tiene cursos vigentes o futuros (`end_date >= hoy Lima`).
     └── PATCH  /api/admin/docentes/{teacher}/reactivar 🟢 [auth + SOLO Admin General (Nivel 4)] Reactiva un docente dado de baja (`withTrashed`, `whereNumber`). Bloquea (`422`) si ya está activo o si su `User` está desactivado.
+
+└── 📁 /api/admin/student-careers (API JSON Admisiones a Carreras — routes/api.php + Api\Admin\StudentCareerController + StudentCareerResource)
+    ├── GET    /api/admin/student-careers            🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Lista expedientes con `select()`/`with()`/`withCount('enrollments')`.
+    │   ├── ?branch_id / ?career_id / ?student_id / ?status (query, opc) — Filtros de expediente (personal de sede limitado a su sede; 403 otra sede).
+    │   ├── ?search / ?per_page  (query, opc)        — Búsqueda por alumno (DNI/nombre) o carrera; paginación opcional (`1..100`).
+    │   └── ↳ Recibe JSON: `{ data: [{ id, student_id, student_name, student_document, student_document_type, career_id, career_name, career_duration_in_weeks, branch_id, branch_name, admission_date, status, status_label, enrollments_count }] }`.
+    ├── GET    /api/admin/student-careers/{studentCareer} 🟢 [auth + Staff sede o Admin] Detalle del expediente + **progreso curricular real** (`progress: total_modules, completed_modules, total_courses, completed_courses, in_progress_courses, pending_courses, completion_percentage, modules[]`) y `enrollments[]` (`whereNumber`).
+    ├── POST   /api/admin/student-careers            🟢 [auth + Secre / Coord / Admin (Nivel 2–4) + sede] Admite alumno a carrera verificando oferta en sede (`branch_career`) y jerarquía de estado. Si estaba `retirado`, reactiva (`200`, `reactivated: true`); si es nuevo crea (`201`).
+    │   ├── student_id / career_id (body, int, req)  — Estudiante y carrera activos (carrera debe estar habilitada en `branch_id`).
+    │   ├── branch_id            (body, int, cond)   — Requerido para Admin; default sede del staff para Secre/Coord (`403` otra sede).
+    │   ├── admission_date       (body, date, opc)   — YYYY-MM-DD ≤ hoy Lima (default: hoy Lima).
+    │   └── status               (body, enum, opc)   — `activo` | `en_reserva` (Secre); +`retirado` | `egresado` (Coord); +`titulado` (Admin).
+    ├── PUT    /api/admin/student-careers/{studentCareer} 🟢 [auth + Jerarquía Nivel 2–4 + sede] Cambia `status`, `admission_date` o traslada `branch_id` (traslado exclusivo Admin, validando `branch_career`). Impide a roles inferiores alterar expedientes en estado superior (`egresado`/`titulado`).
+    └── DELETE /api/admin/student-careers/{studentCareer} 🟢 [auth + SOLO Admin General (Nivel 4)] SoftDelete de admisión (bloquea con `422` si tiene `enrollments` vinculados; índice único parcial `uq_student_career WHERE deleted_at IS NULL` permite re-admisión limpia).
 ```
 
 ---
@@ -240,11 +254,6 @@
 │   ├── 🔵 POST   /admin/staff                       [Admin] Alta de Coordinación / Secretaría / Recepción.
 │   ├── 🔵 PUT    /admin/staff/{staff}               [Admin] Cambiar cargo (position) o sede (branch_id).
 │   └── 🔵 DELETE /admin/staff/{staff}               [Admin] Desactivar / dar de baja personal.
-│
-├── 📁 /admin/student-careers   (Tabla `student_careers` — admisión y egreso/titulación)
-│   ├── 🔵 POST   /admin/alumnos/{student}/carreras  [Secre / Coord / Admin] Admitir alumno a una carrera y sede.
-│   ├── 🔵 PUT    /admin/student-careers/{id}        [Coord / Admin] Cambiar estado (activo/egresado/titulado/en_reserva/retirado).
-│   └── 🔵 DELETE /admin/student-careers/{id}        [Admin] Anular admisión a carrera.
 │
 ├── 📁 /admin/resumen           (Panel KPIs reales — desacoplar de /admin)
 │   └── 🔵 GET    /admin/resumen                     [Coord / Admin] Métricas reales por sede (matrículas, asistencia, aforo).
