@@ -174,6 +174,22 @@
 │   └── GET  /admin/asistencias                      🟢 [auth + Staff (Nivel 1–4)] Renderiza Admin/Asistencias.vue con sedes activas filtradas por alcance territorial (`branches[{id,name,code}]`).
 │       └── 🟣 UI pendiente: conectar AsistenciasView.vue con los endpoints JSON `/api/admin/asistencias/*` y corregir link Sidebar a `/admin/matriculas?tab=aperturas`.
 │
+├── 📁 /api/admin/sedes (API JSON Sedes — routes/api.php + Api\Admin\BranchController + BranchResource)
+│   ├── GET    /api/admin/sedes                      🟢 [auth + Staff (Nivel 1–4) + sede] Lista sedes con `classrooms_count` y `total_capacity` en SQL (`?search`, `?include_inactive=1` solo Admin con `restorable_classrooms_count`).
+│   ├── GET    /api/admin/sedes/{branch}             🟢 [auth + Staff sede o Admin] Detalle de sede + sus `classrooms[]` con `schedules_count` (`whereNumber`).
+│   ├── POST   /api/admin/sedes                      🟢 [auth + SOLO Admin General (Nivel 4)] Crea sede activa (`name`/`code` únicos entre activas; autogenera `code` con fallback `SED`). Devuelve `201`.
+│   ├── PUT    /api/admin/sedes/{branch}             🟢 [auth + Admin o Coord de esa sede] Admin edita `name, code, address, phone`; Coord solo `address, phone`.
+│   ├── DELETE /api/admin/sedes/{branch}             🟢 [auth + SOLO Admin General (Nivel 4)] Baja lógica + cascada de aulas (`deleted_with_branch=true`) en `DB::transaction()` con las 5 validaciones de bloqueo (`422`).
+│   └── PATCH  /api/admin/sedes/{branch}/reactivar   🟢 [auth + SOLO Admin General (Nivel 4)] Reactiva sede (`withTrashed`) y restaura únicamente aulas con `deleted_with_branch=true`.
+│
+├── 📁 /api/admin/aulas (API JSON Aulas — routes/api.php + Api\Admin\ClassroomController + ClassroomResource)
+│   ├── GET    /api/admin/aulas                      🟢 [auth + Staff (Nivel 1–4) + sede] Lista aulas activas con `branch_name` y `schedules_count` (`?branch_id`, `?search`, `?per_page`).
+│   ├── GET    /api/admin/aulas/{classroom}          🟢 [auth + Staff sede o Admin] Detalle de un aula (`whereNumber`).
+│   ├── GET    /api/admin/aulas/{classroom}/horarios 🟢 [auth + Staff sede o Admin] Horarios programados del aula (excluye aperturas eliminadas; estado `programado`/`en_curso`/`finalizado`).
+│   ├── POST   /api/admin/aulas                      🟢 [auth + Admin o Coord de sede] Crea aula (`name` único por sede entre activas, `capacity: 1..500`). Devuelve `201`.
+│   ├── PUT    /api/admin/aulas/{classroom}          🟢 [auth + Admin / Coord sede / Secre sede] Admin: `name, capacity, branch_id` (bloquea transferencia con horarios); Coord: `name, capacity`; Secre: solo `capacity`.
+│   └── DELETE /api/admin/aulas/{classroom}          🟢 [auth + Admin o Coord de sede] SoftDelete si no tiene `courseSchedules` (`422` si tiene).
+│
 ├── 📁 /api/admin/asistencias (API JSON Asistencias — routes/api.php + ForceJsonResponse + Api\Admin\AttendanceController + JsonResources)
 │   ├── GET  /api/admin/asistencias/sesiones         🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Lista sesiones activas para una fecha con resumen y nómina ligera (`AttendanceSessionResource`).
 │   │   ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD (default: hoy America/Lima).

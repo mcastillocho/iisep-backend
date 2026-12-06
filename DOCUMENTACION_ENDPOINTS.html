@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">67</div><div class="lbl">Endpoints Registrados (39 web + 27 API JSON + /up)</div></div>
+      <div class="kpi k-green"><div class="num">79</div><div class="lbl">Endpoints Registrados (39 web + 39 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
       <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
       <div class="kpi k-blue"><div class="num">2</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes + Carreras + Staff + KPI + Perfil</div></div>
+      <div class="kpi k-green"><div class="num">39</div><div class="lbl">Endpoints API REST JSON (routes/api.php)</div></div>
     </div>
   </div>
 </header>
@@ -532,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 66 variantes (67 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 78 variantes (79 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (66)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (78)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2741,6 +2741,68 @@
         <p class="v-desc">Cambia la contraseña de la cuenta validando <code>current_password</code>, <code>password</code> (<code>min:8</code>, <code>confirmed</code>, <code>different:current_password</code>) y rate-limit <code>throttle:10,1</code>.</p>
       </div>
     </div>
+
+    <!-- ============================================================ -->
+    <!-- GRUPO 13: SEDES Y AULAS (API REST JSON)                      -->
+    <!-- ============================================================ -->
+    <div class="group-card">
+      <div class="group-head">
+        <div>
+          <h3>Endpoint Principal 13: Sedes y Aulas (<code>/api/admin/sedes/*</code> y <code>/api/admin/aulas/*</code>)</h3>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> (<code>ForceJsonResponse</code>) &bull; Controladores: <code>Api\Admin\BranchController</code> + <code>Api\Admin\ClassroomController</code> &bull; Resources: <code>BranchResource</code>, <code>ClassroomResource</code></div>
+        </div>
+        <span class="badge b-ok">API REST JSON + Select/With/WithSum + Cascada Lógica</span>
+      </div>
+
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/sedes</span><span class="v-name">api.admin.branches.index</span><span class="v-action">Api\Admin\BranchController@index</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4 + SQL Aggregates</span></div></div>
+        <p class="v-desc">Lista sedes con <code>classrooms_count</code> y <code>total_capacity</code> en SQL. Soporta <code>?search</code> y <code>?include_inactive=1</code> (solo Admin, incluyendo <code>restorable_classrooms_count</code>).</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/sedes/{branch}</span><span class="v-name">api.admin.branches.show</span><span class="v-action">Api\Admin\BranchController@show</span></div><div class="v-badges"><span class="badge b-ok">Staff Sede / Admin</span></div></div>
+        <p class="v-desc">Detalle de la sede con sus aulas (<code>classrooms[]</code> y <code>schedules_count</code>).</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="POST">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-post">POST</span><span class="v-uri">/api/admin/sedes</span><span class="v-name">api.admin.branches.store</span><span class="v-action">Api\Admin\BranchController@store</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin (201)</span></div></div>
+        <p class="v-desc">Crea una sede activa con unicidad parcial de <code>name</code> y <code>code</code> (autogenera código con fallback <code>SED</code>).</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/sedes/{branch}</span><span class="v-name">api.admin.branches.update</span><span class="v-action">Api\Admin\BranchController@update</span></div><div class="v-badges"><span class="badge b-ok">Admin / Coord Sede</span></div></div>
+        <p class="v-desc">Admin edita <code>name, code, address, phone</code>; Coordinador de sede edita únicamente <code>address, phone</code>.</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="DELETE">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/sedes/{branch}</span><span class="v-name">api.admin.branches.destroy</span><span class="v-action">Api\Admin\BranchController@destroy</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin + 5 Validaciones</span></div></div>
+        <p class="v-desc">Baja lógica de sede y cascada lógica de aulas (<code>deleted_with_branch=true</code>) en transacción.</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="PATCH">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-patch">PATCH</span><span class="v-uri">/api/admin/sedes/{branch}/reactivar</span><span class="v-name">api.admin.branches.restore</span><span class="v-action">Api\Admin\BranchController@restore</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin + Restauración Selectiva</span></div></div>
+        <p class="v-desc">Reactiva la sede y restaura exclusivamente las aulas dadas de baja junto con ella.</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/aulas</span><span class="v-name">api.admin.classrooms.index</span><span class="v-action">Api\Admin\ClassroomController@index</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4 + Sede</span></div></div>
+        <p class="v-desc">Lista aulas con <code>branch_name</code> y <code>schedules_count</code> (<code>?branch_id</code>, <code>?search</code>, <code>?per_page</code>).</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/aulas/{classroom}</span><span class="v-name">api.admin.classrooms.show</span><span class="v-action">Api\Admin\ClassroomController@show</span></div><div class="v-badges"><span class="badge b-ok">Staff Sede / Admin</span></div></div>
+        <p class="v-desc">Devuelve el detalle del aula con <code>branch_name</code> y <code>schedules_count</code>.</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/aulas/{classroom}/horarios</span><span class="v-name">api.admin.classrooms.schedules</span><span class="v-action">Api\Admin\ClassroomController@schedules</span></div><div class="v-badges"><span class="badge b-ok">Staff Sede / Admin</span></div></div>
+        <p class="v-desc">Devuelve los horarios activos del aula ignorando aperturas eliminadas.</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="POST">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-post">POST</span><span class="v-uri">/api/admin/aulas</span><span class="v-name">api.admin.classrooms.store</span><span class="v-action">Api\Admin\ClassroomController@store</span></div><div class="v-badges"><span class="badge b-ok">Admin / Coord Sede (201)</span></div></div>
+        <p class="v-desc">Registra un aula en una sede activa validando unicidad parcial por sede.</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/aulas/{classroom}</span><span class="v-name">api.admin.classrooms.update</span><span class="v-action">Api\Admin\ClassroomController@update</span></div><div class="v-badges"><span class="badge b-ok">Admin / Coord / Secre (solo aforo)</span></div></div>
+        <p class="v-desc">Edita aula respetando permisos por cargo y bloqueando transferencia de sede si tiene horarios.</p>
+      </div>
+      <div class="variant v-ok" data-status="ok" data-method="DELETE">
+        <div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/aulas/{classroom}</span><span class="v-name">api.admin.classrooms.destroy</span><span class="v-action">Api\Admin\ClassroomController@destroy</span></div><div class="v-badges"><span class="badge b-ok">Admin / Coord Sede</span></div></div>
+        <p class="v-desc">Elimina lógicamente el aula si no tiene horarios programados.</p>
+      </div>
+    </div>
   </section>
 
   <!-- ===================================================================== -->
@@ -2889,7 +2951,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">12 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">14 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2966,6 +3028,16 @@
             <td><code>ProfileTest.php</code> (3 tests)</td>
             <td><code>GET /api/perfil</code>, <code>PUT /api/perfil</code>, <code>PUT /api/perfil/password</code></td>
             <td>Cubre <code>401</code> JSON sin sesión, usuario multi-rol (Staff+Docente+Alumno), bloqueo de modificación de identidad/roles, validaciones de correo/fecha y cambio seguro de contraseña con <code>current_password</code>.</td>
+          </tr>
+          <tr>
+            <td><code>Admin/BranchTest.php</code> (1 test integral REST)</td>
+            <td><code>GET/POST/PUT/DELETE/PATCH /api/admin/sedes/*</code></td>
+            <td>Cubre CRUD REST JSON de Sedes, agregados SQL, alcance por sede, código fallback, baja con 5 validaciones, cascada lógica y restauración selectiva de aulas.</td>
+          </tr>
+          <tr>
+            <td><code>Admin/ClassroomTest.php</code> (1 test integral REST)</td>
+            <td><code>GET/POST/PUT/DELETE /api/admin/aulas/*</code> y <code>/horarios</code></td>
+            <td>Cubre CRUD REST JSON de Aulas, unicidad parcial por sede, permisos Secretaría (solo aforo), horarios excluyendo aperturas eliminadas, bloqueo de transferencia con horarios y reutilización de nombre.</td>
           </tr>
         </tbody>
       </table>

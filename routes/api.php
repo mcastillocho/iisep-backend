@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\Admin\AttendanceController;
+use App\Http\Controllers\Api\Admin\BranchController;
+use App\Http\Controllers\Api\Admin\ClassroomController;
 use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Admin\StudentCareerController;
 use App\Http\Controllers\Api\Admin\TeacherController;
@@ -23,6 +25,24 @@ Route::middleware(['auth'])->prefix('perfil')->name('api.profile.')->group(funct
 // Nota: actualmente usa sesión web (`auth`); al activar Sanctum basta cambiar a `auth:sanctum`.
 Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function (): void {
     Route::get('/kpi', SummaryKpiController::class)->name('kpi');
+
+    Route::prefix('sedes')->name('branches.')->group(function (): void {
+        Route::get('/', [BranchController::class, 'index'])->name('index');
+        Route::get('/{branch}', [BranchController::class, 'show'])->whereNumber('branch')->name('show');
+        Route::post('/', [BranchController::class, 'store'])->name('store');
+        Route::put('/{branch}', [BranchController::class, 'update'])->whereNumber('branch')->name('update');
+        Route::delete('/{branch}', [BranchController::class, 'destroy'])->whereNumber('branch')->name('destroy');
+        Route::patch('/{branch}/reactivar', [BranchController::class, 'restore'])->withTrashed()->whereNumber('branch')->name('restore');
+    });
+
+    Route::prefix('aulas')->name('classrooms.')->group(function (): void {
+        Route::get('/', [ClassroomController::class, 'index'])->name('index');
+        Route::get('/{classroom}', [ClassroomController::class, 'show'])->whereNumber('classroom')->name('show');
+        Route::get('/{classroom}/horarios', [ClassroomController::class, 'schedules'])->whereNumber('classroom')->name('schedules');
+        Route::post('/', [ClassroomController::class, 'store'])->name('store');
+        Route::put('/{classroom}', [ClassroomController::class, 'update'])->whereNumber('classroom')->name('update');
+        Route::delete('/{classroom}', [ClassroomController::class, 'destroy'])->whereNumber('classroom')->name('destroy');
+    });
 
     Route::prefix('asistencias')->name('attendances.')->group(function (): void {
         Route::get('/sesiones', [AttendanceController::class, 'sessions'])->name('sessions');
