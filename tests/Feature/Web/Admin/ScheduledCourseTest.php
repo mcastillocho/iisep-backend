@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Feature\Admin;
+namespace Tests\Feature\Web\Admin;
 
 use App\Enums\AttendanceStatus;
 use App\Enums\DayOfWeek;
