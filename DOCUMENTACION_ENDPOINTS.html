@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">79</div><div class="lbl">Endpoints Registrados (39 web + 39 API JSON + /up)</div></div>
+      <div class="kpi k-green"><div class="num">96</div><div class="lbl">Endpoints Registrados (39 web + 56 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
       <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
       <div class="kpi k-blue"><div class="num">2</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi k-green"><div class="num">39</div><div class="lbl">Endpoints API REST JSON (routes/api.php)</div></div>
+      <div class="kpi k-green"><div class="num">56</div><div class="lbl">Endpoints API REST JSON (routes/api.php)</div></div>
     </div>
   </div>
 </header>
@@ -532,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 78 variantes (79 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 95 variantes (96 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (78)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (95)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2803,6 +2803,39 @@
         <p class="v-desc">Elimina lógicamente el aula si no tiene horarios programados.</p>
       </div>
     </div>
+
+    <!-- ============================================================ -->
+    <!-- GRUPO 14: OFERTA ACADÉMICA (API REST JSON)                   -->
+    <!-- ============================================================ -->
+    <div class="group-card">
+      <div class="group-head">
+        <div>
+          <h3>Endpoint Principal 14: Oferta Académica REST (<code>/api/admin/carreras/*</code>, <code>/modulos/*</code>, <code>/talleres/*</code>)</h3>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> &bull; Controladores: <code>Api\Admin\CareerController</code>, <code>ModuleController</code>, <code>WorkshopController</code> &bull; Resources: <code>CareerResource</code>, <code>ModuleResource</code>, <code>CourseResource</code></div>
+        </div>
+        <span class="badge b-ok">Lectura Staff N1–4 &bull; Escritura Exclusiva Admin N4</span>
+      </div>
+
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/carreras</span><span class="v-name">api.admin.careers.index</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4</span></div></div><p class="v-desc">Lista carreras con módulos, sedes habilitadas y <code>students_count</code> (<code>?branch_id</code>, <code>?search</code>, <code>?per_page</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/carreras/modulos-asignables</span><span class="v-name">api.admin.careers.assignable-modules</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">Módulos activos asignables a una carrera (<code>?career_id</code>; permite módulos compartidos).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/carreras/{career}</span><span class="v-name">api.admin.careers.show</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4</span></div></div><p class="v-desc">Detalle de una carrera técnica.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="POST"><div class="v-top"><div class="v-route"><span class="m-badge m-post">POST</span><span class="v-uri">/api/admin/carreras</span><span class="v-name">api.admin.careers.store</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin (201)</span></div></div><p class="v-desc">Crea carrera + sincroniza <code>modules</code> y <code>branches</code> en transacción (auto-suma duración).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="PUT"><div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/carreras/{career}</span><span class="v-name">api.admin.careers.update</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">Actualiza carrera y pivotes en transacción.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="DELETE"><div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/carreras/{career}</span><span class="v-name">api.admin.careers.destroy</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">Elimina carrera bloqueando (<code>422</code>) si tiene alumnos admitidos, sin borrar módulos compartidos.</p></div>
+
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/modulos</span><span class="v-name">api.admin.modules.index</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4</span></div></div><p class="v-desc">Lista módulos formativos con carreras y cursos (<code>?career_id</code>, <code>?search</code>, <code>?per_page</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/modulos/cursos-asignables</span><span class="v-name">api.admin.modules.assignable-courses</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">Cursos no-taller asignables a un módulo (<code>?module_id</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/modulos/{module}</span><span class="v-name">api.admin.modules.show</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4</span></div></div><p class="v-desc">Detalle de módulo formativo.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="POST"><div class="v-top"><div class="v-route"><span class="m-badge m-post">POST</span><span class="v-uri">/api/admin/modulos</span><span class="v-name">api.admin.modules.store</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin (201)</span></div></div><p class="v-desc">Crea módulo y vincula cursos bloqueando talleres y robo de cursos (<code>422</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="PUT"><div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/modulos/{module}</span><span class="v-name">api.admin.modules.update</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">Actualiza módulo y sincroniza <code>course_ids</code> en transacción.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="DELETE"><div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/modulos/{module}</span><span class="v-name">api.admin.modules.destroy</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">SoftDelete bloqueando (<code>422</code>) si tiene cursos, carreras o matrículas.</p></div>
+
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/talleres</span><span class="v-name">api.admin.workshops.index</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4</span></div></div><p class="v-desc">Lista cursos y talleres (<code>?is_workshop</code>, <code>?module_id</code>, <code>?unassigned=1</code>, <code>?search</code>, <code>?per_page</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="GET"><div class="v-top"><div class="v-route"><span class="m-badge m-get">GET</span><span class="v-uri">/api/admin/talleres/{course}</span><span class="v-name">api.admin.workshops.show</span></div><div class="v-badges"><span class="badge b-ok">Staff N1–4</span></div></div><p class="v-desc">Detalle de curso o taller con <code>module_name</code> y <code>scheduled_courses_count</code>.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="POST"><div class="v-top"><div class="v-route"><span class="m-badge m-post">POST</span><span class="v-uri">/api/admin/talleres</span><span class="v-name">api.admin.workshops.store</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin (201)</span></div></div><p class="v-desc">Crea curso modular o taller libre (si <code>is_workshop=true</code>, fuerza <code>module_id=null</code>).</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="PUT"><div class="v-top"><div class="v-route"><span class="m-badge m-put">PUT</span><span class="v-uri">/api/admin/talleres/{course}</span><span class="v-name">api.admin.workshops.update</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">Actualiza curso/taller; permite cambio directo de módulo o tipo bloqueando (<code>422</code>) si tiene aperturas vigentes o matrículas activas.</p></div>
+      <div class="variant v-ok" data-status="ok" data-method="DELETE"><div class="v-top"><div class="v-route"><span class="m-badge m-delete">DELETE</span><span class="v-uri">/api/admin/talleres/{course}</span><span class="v-name">api.admin.workshops.destroy</span></div><div class="v-badges"><span class="badge b-ok">Solo Admin</span></div></div><p class="v-desc">SoftDelete bloqueando (<code>422</code>) si tiene aperturas programadas.</p></div>
+    </div>
   </section>
 
   <!-- ===================================================================== -->
@@ -2951,7 +2984,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">14 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">17 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -3038,6 +3071,21 @@
             <td><code>Admin/ClassroomTest.php</code> (1 test integral REST)</td>
             <td><code>GET/POST/PUT/DELETE /api/admin/aulas/*</code> y <code>/horarios</code></td>
             <td>Cubre CRUD REST JSON de Aulas, unicidad parcial por sede, permisos Secretaría (solo aforo), horarios excluyendo aperturas eliminadas, bloqueo de transferencia con horarios y reutilización de nombre.</td>
+          </tr>
+          <tr>
+            <td><code>Admin/CareerTest.php</code> (1 test integral REST)</td>
+            <td><code>GET/POST/PUT/DELETE /api/admin/carreras/*</code> y <code>/modulos-asignables</code></td>
+            <td>Cubre lectura Staff, escritura exclusiva Admin, auto-suma de duración, módulos compartidos, sincronización de sedes/módulos y baja segura con bloqueo por <code>student_careers</code>.</td>
+          </tr>
+          <tr>
+            <td><code>Admin/ModuleTest.php</code> (1 test integral REST)</td>
+            <td><code>GET/POST/PUT/DELETE /api/admin/modulos/*</code> y <code>/cursos-asignables</code></td>
+            <td>Cubre escritura exclusiva Admin, bloqueo de talleres y robo de cursos, filtro de cursos asignables, sincronización en transacción y bloqueo de baja con dependencias.</td>
+          </tr>
+          <tr>
+            <td><code>Admin/WorkshopTest.php</code> (1 test integral REST)</td>
+            <td><code>GET/POST/PUT/DELETE /api/admin/talleres/*</code></td>
+            <td>Cubre filtros por tipo/módulo, auto-desvinculación al marcar taller o cambiar módulo, bloqueo estructural con aperturas vigentes/matrículas en curso y baja segura.</td>
           </tr>
         </tbody>
       </table>

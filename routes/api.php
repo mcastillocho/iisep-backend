@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Admin\AttendanceController;
 use App\Http\Controllers\Api\Admin\BranchController;
+use App\Http\Controllers\Api\Admin\CareerController;
 use App\Http\Controllers\Api\Admin\ClassroomController;
+use App\Http\Controllers\Api\Admin\ModuleController;
 use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Admin\StudentCareerController;
 use App\Http\Controllers\Api\Admin\TeacherController;
+use App\Http\Controllers\Api\Admin\WorkshopController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\SummaryKpiController;
 use Illuminate\Support\Facades\Route;
@@ -42,6 +45,32 @@ Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function
         Route::post('/', [ClassroomController::class, 'store'])->name('store');
         Route::put('/{classroom}', [ClassroomController::class, 'update'])->whereNumber('classroom')->name('update');
         Route::delete('/{classroom}', [ClassroomController::class, 'destroy'])->whereNumber('classroom')->name('destroy');
+    });
+
+    Route::prefix('carreras')->name('careers.')->group(function (): void {
+        Route::get('/', [CareerController::class, 'index'])->name('index');
+        Route::get('/modulos-asignables', [CareerController::class, 'assignableModules'])->name('assignable-modules');
+        Route::get('/{career}', [CareerController::class, 'show'])->whereNumber('career')->name('show');
+        Route::post('/', [CareerController::class, 'store'])->name('store');
+        Route::put('/{career}', [CareerController::class, 'update'])->whereNumber('career')->name('update');
+        Route::delete('/{career}', [CareerController::class, 'destroy'])->whereNumber('career')->name('destroy');
+    });
+
+    Route::prefix('modulos')->name('modules.')->group(function (): void {
+        Route::get('/', [ModuleController::class, 'index'])->name('index');
+        Route::get('/cursos-asignables', [ModuleController::class, 'assignableCourses'])->name('assignable-courses');
+        Route::get('/{module}', [ModuleController::class, 'show'])->whereNumber('module')->name('show');
+        Route::post('/', [ModuleController::class, 'store'])->name('store');
+        Route::put('/{module}', [ModuleController::class, 'update'])->whereNumber('module')->name('update');
+        Route::delete('/{module}', [ModuleController::class, 'destroy'])->whereNumber('module')->name('destroy');
+    });
+
+    Route::prefix('talleres')->name('workshops.')->group(function (): void {
+        Route::get('/', [WorkshopController::class, 'index'])->name('index');
+        Route::get('/{course}', [WorkshopController::class, 'show'])->whereNumber('course')->name('show');
+        Route::post('/', [WorkshopController::class, 'store'])->name('store');
+        Route::put('/{course}', [WorkshopController::class, 'update'])->whereNumber('course')->name('update');
+        Route::delete('/{course}', [WorkshopController::class, 'destroy'])->whereNumber('course')->name('destroy');
     });
 
     Route::prefix('asistencias')->name('attendances.')->group(function (): void {

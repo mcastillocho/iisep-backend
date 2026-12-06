@@ -190,6 +190,29 @@
 │   ├── PUT    /api/admin/aulas/{classroom}          🟢 [auth + Admin / Coord sede / Secre sede] Admin: `name, capacity, branch_id` (bloquea transferencia con horarios); Coord: `name, capacity`; Secre: solo `capacity`.
 │   └── DELETE /api/admin/aulas/{classroom}          🟢 [auth + Admin o Coord de sede] SoftDelete si no tiene `courseSchedules` (`422` si tiene).
 │
+├── 📁 /api/admin/carreras (API JSON Carreras — routes/api.php + Api\Admin\CareerController + CareerResource)
+│   ├── GET    /api/admin/carreras                   🟢 [auth + Staff (Nivel 1–4)] Lista carreras con módulos, sedes activas y `students_count` (`?branch_id`, `?search`, `?per_page`).
+│   ├── GET    /api/admin/carreras/modulos-asignables 🟢 [auth + SOLO Admin (Nivel 4)] Módulos activos asignables (`?career_id`, permite módulos compartidos).
+│   ├── GET    /api/admin/carreras/{career}          🟢 [auth + Staff (Nivel 1–4)] Detalle de carrera con módulos ordenados (`whereNumber`).
+│   ├── POST   /api/admin/carreras                   🟢 [auth + SOLO Admin (Nivel 4)] Crea carrera + pivotes en transacción (auto-suma `duration_in_weeks` si se omite). Devuelve `201`.
+│   ├── PUT    /api/admin/carreras/{career}          🟢 [auth + SOLO Admin (Nivel 4)] Actualiza carrera y sincroniza `modules`/`branches`.
+│   └── DELETE /api/admin/carreras/{career}          🟢 [auth + SOLO Admin (Nivel 4)] SoftDelete + detach pivotes sin afectar módulos compartidos (bloquea `422` si tiene `student_careers`).
+│
+├── 📁 /api/admin/modulos (API JSON Módulos — routes/api.php + Api\Admin\ModuleController + ModuleResource)
+│   ├── GET    /api/admin/modulos                    🟢 [auth + Staff (Nivel 1–4)] Lista módulos con carreras, cursos y conteos (`?career_id`, `?search`, `?per_page`).
+│   ├── GET    /api/admin/modulos/cursos-asignables  🟢 [auth + SOLO Admin (Nivel 4)] Cursos no-taller asignables (`?module_id`).
+│   ├── GET    /api/admin/modulos/{module}           🟢 [auth + Staff (Nivel 1–4)] Detalle del módulo (`whereNumber`).
+│   ├── POST   /api/admin/modulos                    🟢 [auth + SOLO Admin (Nivel 4)] Crea módulo y vincula `course_ids[]` (bloquea talleres y robo de cursos con `422`). Devuelve `201`.
+│   ├── PUT    /api/admin/modulos/{module}           🟢 [auth + SOLO Admin (Nivel 4)] Actualiza módulo y sincroniza `course_ids[]` en transacción.
+│   └── DELETE /api/admin/modulos/{module}           🟢 [auth + SOLO Admin (Nivel 4)] SoftDelete si no tiene cursos, carreras o matrículas (`422`).
+│
+├── 📁 /api/admin/talleres (API JSON Cursos y Talleres — routes/api.php + Api\Admin\WorkshopController + CourseResource)
+│   ├── GET    /api/admin/talleres                   🟢 [auth + Staff (Nivel 1–4)] Lista cursos y talleres (`?is_workshop`, `?module_id`, `?unassigned=1`, `?search`, `?per_page`).
+│   ├── GET    /api/admin/talleres/{course}          🟢 [auth + Staff (Nivel 1–4)] Detalle con `module_name` y `scheduled_courses_count` (`whereNumber`).
+│   ├── POST   /api/admin/talleres                   🟢 [auth + SOLO Admin (Nivel 4)] Crea curso o taller (`is_workshop=true` fuerza `module_id=null`). Devuelve `201`.
+│   ├── PUT    /api/admin/talleres/{course}          🟢 [auth + SOLO Admin (Nivel 4)] Reasigna módulo o cambia tipo directamente; bloquea (`422`) cambios estructurales si hay aperturas vigentes o matrículas en curso.
+│   └── DELETE /api/admin/talleres/{course}          🟢 [auth + SOLO Admin (Nivel 4)] SoftDelete si no tiene `scheduled_courses` (`422`).
+│
 ├── 📁 /api/admin/asistencias (API JSON Asistencias — routes/api.php + ForceJsonResponse + Api\Admin\AttendanceController + JsonResources)
 │   ├── GET  /api/admin/asistencias/sesiones         🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Lista sesiones activas para una fecha con resumen y nómina ligera (`AttendanceSessionResource`).
 │   │   ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD (default: hoy America/Lima).
