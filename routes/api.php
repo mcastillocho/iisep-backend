@@ -6,11 +6,14 @@ use App\Http\Controllers\Api\Admin\AttendanceController;
 use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Admin\StudentCareerController;
 use App\Http\Controllers\Api\Admin\TeacherController;
+use App\Http\Controllers\Api\SummaryKpiController;
 use Illuminate\Support\Facades\Route;
 
 // API REST JSON del Panel Administrativo
 // Nota: actualmente usa sesión web (`auth`); al activar Sanctum basta cambiar a `auth:sanctum`.
 Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function (): void {
+    Route::get('/kpi', SummaryKpiController::class)->name('kpi');
+
     Route::prefix('asistencias')->name('attendances.')->group(function (): void {
         Route::get('/sesiones', [AttendanceController::class, 'sessions'])->name('sessions');
         Route::get('/sesiones/{scheduledCourse}', [AttendanceController::class, 'roster'])->whereNumber('scheduledCourse')->name('roster');

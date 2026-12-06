@@ -241,16 +241,22 @@
 │   ├── PUT    /api/admin/student-careers/{studentCareer} 🟢 [auth + Jerarquía Nivel 2–4 + sede] Cambia `status`, `admission_date` o traslada `branch_id` (traslado exclusivo Admin, validando `branch_career`). Impide a roles inferiores alterar expedientes en estado superior (`egresado`/`titulado`).
 │   └── DELETE /api/admin/student-careers/{studentCareer} 🟢 [auth + SOLO Admin General (Nivel 4)] SoftDelete de admisión (bloquea con `422` si tiene `enrollments` vinculados; índice único parcial `uq_student_career WHERE deleted_at IS NULL` permite re-admisión limpia).
 │
-└── 📁 /api/admin/staff (API JSON Personal Administrativo — routes/api.php + Api\Admin\StaffController + StaffResource + StaffPosition)
-    ├── GET    /api/admin/staff                      🟢 [auth + SOLO Admin General (Nivel 4)] Lista personal administrativo con `select()`/`with()` (`StaffResource`).
-    │   ├── ?branch_id / ?position (query, opc)      — Filtros por sede y cargo (`admin` | `coord` | `secre` | `recep`).
-    │   ├── ?search / ?include_inactive / ?per_page  — Búsqueda por nombre/DNI/correo/username, inactivos (`withTrashed`) y paginación opcional (`1..100`).
-    │   └── ↳ Recibe JSON: `{ data: [{ id, user_id, first_name, paternal_surname, maternal_surname, full_name, document_type, document, birth_date, email, phone, username, position, position_label, level, is_global, branch_id, branch_name, is_active, deleted_at }] }`.
-    ├── GET    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Detalle de personal administrativo incluyendo roles paralelos activos (`is_teacher`, `is_student`, `whereNumber`).
-    ├── POST   /api/admin/staff                      🟢 [auth + SOLO Admin General (Nivel 4)] Crea `User` + `Staff` en `DB::transaction()` (autogenera `stf_<doc>` y password = documento si se omiten) o vincula rol staff a `User` existente sin sobreescribir credenciales. Invariante: `admin` fuerza `branch_id=null`; `coord`/`secre`/`recep` exigen `branch_id` de sede activa.
-    ├── PUT    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Edita cargo, sede, datos personales y credenciales opcionales (`whereNumber`). Anti-lockout: bloquea (`422`) auto-degradación de Admin y degradar al último Admin General activo.
-    ├── DELETE /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Baja lógica solo del perfil `Staff` (preserva `User` y otros roles). Bloquea (`422`) auto-eliminación y baja del último Admin General activo.
-    └── PATCH  /api/admin/staff/{staff}/reactivar    🟢 [auth + SOLO Admin General (Nivel 4)] Reactiva un perfil staff dado de baja (`withTrashed`, `whereNumber`); si la sede previa ya no está activa permite reasignar `branch_id` activo en el body.
+├── 📁 /api/admin/staff (API JSON Personal Administrativo — routes/api.php + Api\Admin\StaffController + StaffResource + StaffPosition)
+│   ├── GET    /api/admin/staff                      🟢 [auth + SOLO Admin General (Nivel 4)] Lista personal administrativo con `select()`/`with()` (`StaffResource`).
+│   │   ├── ?branch_id / ?position (query, opc)      — Filtros por sede y cargo (`admin` | `coord` | `secre` | `recep`).
+│   │   ├── ?search / ?include_inactive / ?per_page  — Búsqueda por nombre/DNI/correo/username, inactivos (`withTrashed`) y paginación opcional (`1..100`).
+│   │   └── ↳ Recibe JSON: `{ data: [{ id, user_id, first_name, paternal_surname, maternal_surname, full_name, document_type, document, birth_date, email, phone, username, position, position_label, level, is_global, branch_id, branch_name, is_active, deleted_at }] }`.
+│   ├── GET    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Detalle de personal administrativo incluyendo roles paralelos activos (`is_teacher`, `is_student`, `whereNumber`).
+│   ├── POST   /api/admin/staff                      🟢 [auth + SOLO Admin General (Nivel 4)] Crea `User` + `Staff` en `DB::transaction()` (autogenera `stf_<doc>` y password = documento si se omiten) o vincula rol staff a `User` existente sin sobreescribir credenciales. Invariante: `admin` fuerza `branch_id=null`; `coord`/`secre`/`recep` exigen `branch_id` de sede activa.
+│   ├── PUT    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Edita cargo, sede, datos personales y credenciales opcionales (`whereNumber`). Anti-lockout: bloquea (`422`) auto-degradación de Admin y degradar al último Admin General activo.
+│   ├── DELETE /api/admin/staff/{staff}              🟢 [auth + SOLO Admin General (Nivel 4)] Baja lógica solo del perfil `Staff` (preserva `User` y otros roles). Bloquea (`422`) auto-eliminación y baja del último Admin General activo.
+│   └── PATCH  /api/admin/staff/{staff}/reactivar    🟢 [auth + SOLO Admin General (Nivel 4)] Reactiva un perfil staff dado de baja (`withTrashed`, `whereNumber`); si la sede previa ya no está activa permite reasignar `branch_id` activo en el body.
+│
+└── 📁 /api/admin/kpi (API JSON Resumen & KPIs — routes/api.php + Api\SummaryKpiController + SummaryKpiResource)
+    └── GET    /api/admin/kpi                        🟢 [auth + Staff (Nivel 1–4) + alcance de sede] Getter único plano clave-valor con agregados SQL reales (el frontend decide qué tarjetas mostrar).
+        ├── ?branch_id           (query, int, opc)   — Sede activa (Admin libre o global; personal de sede bloqueado con `403` si pide otra sede).
+        ├── ?date                (query, date, opc)  — Fecha YYYY-MM-DD para métricas de sesiones/asistencias del día (default: hoy America/Lima).
+        └── ↳ Recibe JSON plano clave-valor: `{ date, branch_id, active_branches, active_classrooms, total_classroom_capacity, active_careers, active_modules, active_courses, active_workshops, active_scheduled_courses, upcoming_scheduled_courses, active_enrollments, pre_enrollments, completed_enrollments, occupancy_percentage, total_students, active_student_careers, reserved_student_careers, graduated_student_careers, active_teachers, active_staff, today_attendances_total, today_attendances_present, today_attendances_late, today_attendances_absent, today_attendances_justified, today_cross_attendances, today_attendance_rate }`.
 ```
 
 ---
@@ -259,9 +265,6 @@
 
 ```text
 🚧 ENDPOINTS FALTANTES DETECTADOS EN ESQUEMA DE BD Y ROLES_Y_PERMISOS.md
-│
-├── 📁 /admin/resumen           (Panel KPIs reales — desacoplar de /admin)
-│   └── 🔵 GET    /admin/resumen                     [Coord / Admin] Métricas reales por sede (matrículas, asistencia, aforo).
 │
 └── 📁 /perfil, /docente/* y /estudiante/* (Seguridad de cuentas y portales por rol)
     ├── 🔵 PUT    /perfil/password                   [auth] Cambio de contraseña (crítico: hoy alumnos nacen con password=DNI).

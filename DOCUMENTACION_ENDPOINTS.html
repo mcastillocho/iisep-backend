@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">63</div><div class="lbl">Endpoints Registrados (39 web + 23 API JSON + /up)</div></div>
+      <div class="kpi k-green"><div class="num">64</div><div class="lbl">Endpoints Registrados (39 web + 24 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
       <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
-      <div class="kpi k-blue"><div class="num">4</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes + Carreras + Staff (REST)</div></div>
+      <div class="kpi k-blue"><div class="num">3</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
+      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes + Carreras + Staff + KPIs</div></div>
     </div>
   </div>
 </header>
@@ -532,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 62 variantes (63 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 63 variantes (64 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (62)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (63)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2643,6 +2643,40 @@
         <p class="v-desc">Reactiva un perfil staff dado de baja (<code>withTrashed</code>). Si su sede previa ya no está activa, exige/acepta un nuevo <code>branch_id</code> activo en el body.</p>
       </div>
     </div>
+
+    <!-- ============================================================ -->
+    <!-- GRUPO 11: RESUMEN / KPIs (API REST JSON CLAVE-VALOR)         -->
+    <!-- ============================================================ -->
+    <div class="group-card">
+      <div class="group-head">
+        <div>
+          <h3>Endpoint Principal 11: Resumen &amp; KPIs (<code>/api/admin/kpi</code>)</h3>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> (<code>ForceJsonResponse</code>) &bull; Controlador: <code>Api\SummaryKpiController</code> &bull; Resource: <code>SummaryKpiResource</code></div>
+        </div>
+        <span class="badge b-ok">Getter Único Clave-Valor + Agregados SQL Reales</span>
+      </div>
+
+      <!-- GET /api/admin/kpi -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/kpi</span>
+            <span class="v-name">api.admin.kpi</span>
+            <span class="v-action">Api\SummaryKpiController@__invoke</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON Clave-Valor</span>
+            <span class="badge b-ok">Auth: Staff N1–4 + Sede</span>
+          </div>
+        </div>
+        <p class="v-desc">Devuelve un objeto JSON plano clave-valor con todos los KPIs consolidados de infraestructura, oferta académica, aperturas, ocupación, matrículas, alumnos, expedientes de carrera, docentes, staff y asistencias del día. El frontend decide qué métricas mostrar.</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Staff Nivel 1–4 (Admin global o por sede; personal de sede restringido a su sede con <code>403</code> en otra sede)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Query Params</div><div class="p-val"><code>?branch_id</code> (int, sede activa) y <code>?date</code> (<code>Y-m-d</code>, default hoy Lima)</div></div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ===================================================================== -->
@@ -2747,7 +2781,7 @@
   <section id="sec-faltantes">
     <div class="sec-header">
       <h2><span class="sec-num">5</span> Endpoints y Módulos Pendientes / Faltantes (Tablas BD ya creadas sin CRUD)</h2>
-      <span class="badge b-miss">4 áreas pendientes detectadas</span>
+      <span class="badge b-miss">3 áreas pendientes detectadas</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2769,12 +2803,6 @@
             </td>
             <td>Nivel 2–4 (lectura), Nivel 3–4 (baja)</td>
             <td>Hoy se cargan 100% de los alumnos y todas sus matrículas en una sola petición sin paginación, y no se puede archivar/eliminar un alumno creado por error.</td>
-          </tr>
-          <tr class="row-blue">
-            <td><strong>6. Panel Resumen &amp; KPIs</strong><br/>Dashboard Dirección</td>
-            <td><code>GET /admin/resumen</code> (KPIs agregados reales)</td>
-            <td>Nivel 3–4 (Coordinación / Dirección)</td>
-            <td>Desacopla <code>/admin</code> para evitar cargar toda la BD en una sola vista y corrige el enlace roto del Sidebar.</td>
           </tr>
           <tr class="row-blue">
             <td><strong>7. Seguridad de Cuenta / Perfil</strong><br/>Tabla: <code>users</code></td>
@@ -2806,7 +2834,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">10 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">11 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2873,6 +2901,11 @@
             <td><code>StaffTest.php</code> (4 tests)</td>
             <td><code>GET /api/admin/staff</code>, <code>GET /{staff}</code>, <code>POST/PUT/DELETE /api/admin/staff</code>, <code>PATCH /{staff}/reactivar</code></td>
             <td>Cubre acceso exclusivo Admin (Nivel 4), endurecimiento de <code>Staff::isAdmin()</code>, filtros/paginación, invariantes cargo↔sede, vinculación multi-rol sin sobreescribir credenciales, anti-lockout (auto-degradación/auto-eliminación/último admin) y reasignación de sede al reactivar.</td>
+          </tr>
+          <tr>
+            <td><code>SummaryKpiTest.php</code> (1 test integral)</td>
+            <td><code>GET /api/admin/kpi</code></td>
+            <td>Cubre <code>401</code> JSON sin sesión, <code>403</code> no-staff y cruce de sede, formato plano clave-valor exacto global y por sede, tasa de ocupación, asistencia del día y filtro por fecha.</td>
           </tr>
         </tbody>
       </table>
