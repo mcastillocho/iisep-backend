@@ -132,39 +132,15 @@ const selectedBranchId = ref<number | 'all'>(
 type CurricularTab = 'carreras' | 'modulos' | 'talleres';
 const activeCurricularTab = ref<CurricularTab>('carreras');
 
-interface Props {
-    branches?: Branch[];
-    classrooms?: Classroom[];
-    careers?: Career[];
-    allModulesPool?: ModuleItem[];
-    coursesList?: CourseItem[];
-    teachers?: TeacherItem[];
-    scheduledCourses?: ScheduledCourseItem[];
-    enrollments?: EnrollmentRecord[];
-    students?: StudentRecord[];
-}
-
-const props = withDefaults(defineProps<Props>(), {
-    branches: () => [],
-    classrooms: () => [],
-    careers: () => [],
-    allModulesPool: () => [],
-    coursesList: () => [],
-    teachers: () => [],
-    scheduledCourses: () => [],
-    enrollments: () => [],
-    students: () => [],
-});
-
-const branches = ref<Branch[]>(props.branches);
-const classrooms = ref<Classroom[]>(props.classrooms);
-const careers = ref<Career[]>(props.careers);
-const allModulesPool = ref<ModuleItem[]>(props.allModulesPool);
-const coursesList = ref<CourseItem[]>(props.coursesList);
-const teachers = ref<TeacherItem[]>(props.teachers);
-const scheduledCourses = ref<ScheduledCourseItem[]>(props.scheduledCourses);
-const enrollments = ref<EnrollmentRecord[]>(props.enrollments);
-const students = ref<StudentRecord[]>(props.students);
+const branches = ref<Branch[]>([]);
+const classrooms = ref<Classroom[]>([]);
+const careers = ref<Career[]>([]);
+const allModulesPool = ref<ModuleItem[]>([]);
+const coursesList = ref<CourseItem[]>([]);
+const teachers = ref<TeacherItem[]>([]);
+const scheduledCourses = ref<ScheduledCourseItem[]>([]);
+const enrollments = ref<EnrollmentRecord[]>([]);
+const students = ref<StudentRecord[]>([]);
 
 const kpi = ref<AdminKpiSummary | null>(null);
 const isLoadingKpi = ref(false);

@@ -17,36 +17,21 @@ import { fetchAdminMatriculasDataset } from '../../lib/adminMappers';
 import { getApiErrorMessage } from '../../lib/api';
 
 interface Props {
-    branches?: Branch[];
-    classrooms?: Classroom[];
-    careers?: CareerOption[];
-    coursesList?: CourseOption[];
-    teachers?: TeacherItem[];
-    scheduledCourses?: ScheduledCourseItem[];
-    enrollments?: EnrollmentRecord[];
-    students?: StudentRecord[];
     initialTab?: 'inscripciones' | 'aperturas';
 }
 
 const props = withDefaults(defineProps<Props>(), {
-    branches: () => [],
-    classrooms: () => [],
-    careers: () => [],
-    coursesList: () => [],
-    teachers: () => [],
-    scheduledCourses: () => [],
-    enrollments: () => [],
-    students: () => [],
+    initialTab: 'inscripciones',
 });
 
-const branches = ref<Branch[]>(props.branches);
-const classrooms = ref<Classroom[]>(props.classrooms);
-const careers = ref<CareerOption[]>(props.careers);
-const coursesList = ref<CourseOption[]>(props.coursesList);
-const teachers = ref<TeacherItem[]>(props.teachers);
-const scheduledCourses = ref<ScheduledCourseItem[]>(props.scheduledCourses);
-const enrollments = ref<EnrollmentRecord[]>(props.enrollments);
-const students = ref<StudentRecord[]>(props.students);
+const branches = ref<Branch[]>([]);
+const classrooms = ref<Classroom[]>([]);
+const careers = ref<CareerOption[]>([]);
+const coursesList = ref<CourseOption[]>([]);
+const teachers = ref<TeacherItem[]>([]);
+const scheduledCourses = ref<ScheduledCourseItem[]>([]);
+const enrollments = ref<EnrollmentRecord[]>([]);
+const students = ref<StudentRecord[]>([]);
 const isLoadingApi = ref(false);
 
 async function loadFromApi() {

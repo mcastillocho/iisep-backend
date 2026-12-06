@@ -10,19 +10,10 @@ import OfertaAcademicaView, {
 import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
 import { api, getApiErrorMessage } from '../../lib/api';
 
-interface Props {
-    branches?: Branch[];
-    careers?: Career[];
-    allModulesPool?: ModuleItem[];
-    coursesList?: CourseItem[];
-}
-
-const props = defineProps<Props>();
-
-const branches = ref<Branch[]>(props.branches ?? []);
-const careers = ref<Career[]>(props.careers ?? []);
-const allModulesPool = ref<ModuleItem[]>(props.allModulesPool ?? []);
-const coursesList = ref<CourseItem[]>(props.coursesList ?? []);
+const branches = ref<Branch[]>([]);
+const careers = ref<Career[]>([]);
+const allModulesPool = ref<ModuleItem[]>([]);
+const coursesList = ref<CourseItem[]>([]);
 
 async function fetchOfferData() {
     try {

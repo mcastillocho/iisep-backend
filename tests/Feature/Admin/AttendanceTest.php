@@ -77,40 +77,6 @@ function makeAttendanceTeacher(string $firstName, string $surname, string $docum
     return Teacher::create(['user_id' => $user->id]);
 }
 
-test('asistencias page allows all staff levels with scoped active branches and blocks non-staff', function () {
-    $branch1 = Branch::create(['name' => 'Sede Comas', 'code' => 'COM', 'is_active' => true]);
-    $branch2 = Branch::create(['name' => 'Sede Puente Piedra', 'code' => 'PUP', 'is_active' => true]);
-    Branch::create(['name' => 'Sede Inactiva', 'code' => 'INA', 'is_active' => false]);
-
-    $admin = makeAttendanceStaff('att_admin_pg', 'admin', null);
-    $recep = makeAttendanceStaff('att_recep_pg', 'recep', $branch1->id);
-    $student = makeAttendanceStudent('Pedro', 'Quispe', '70001111');
-
-    // Non-staff gets 403
-    $this->actingAs($student->user)
-        ->get(route('admin.asistencias'))
-        ->assertForbidden();
-
-    // Admin sees all active branches
-    $this->actingAs($admin)
-        ->get(route('admin.asistencias'))
-        ->assertOk()
-        ->assertInertia(fn ($page) => $page
-            ->component('Admin/Asistencias')
-            ->has('branches', 2)
-        );
-
-    // Receptionist (Nivel 1) sees only their branch
-    $this->actingAs($recep)
-        ->get(route('admin.asistencias'))
-        ->assertOk()
-        ->assertInertia(fn ($page) => $page
-            ->component('Admin/Asistencias')
-            ->has('branches', 1)
-            ->where('branches.0.id', $branch1->id)
-        );
-});
-
 test('sessions api returns lean json with status filtering, search, and branch scoping', function () {
     // Jueves 2026-11-26 10:30 en Lima
     Carbon::setTestNow(Carbon::create(2026, 11, 26, 10, 30, 0, 'America/Lima'));

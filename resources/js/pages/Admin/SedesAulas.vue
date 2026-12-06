@@ -9,17 +9,18 @@ import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
 import { api, getApiErrorMessage } from '../../lib/api';
 
 interface Props {
-    branches?: Branch[];
-    selectedBranch?: Branch | null;
-    classrooms?: Classroom[];
+    branchId?: number | null;
     initialEditing?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    branchId: null,
+    initialEditing: false,
+});
 
-const branches = ref<Branch[]>(props.branches ?? []);
-const selectedBranch = ref<Branch | null>(props.selectedBranch ?? null);
-const classrooms = ref<Classroom[]>(props.classrooms ?? []);
+const branches = ref<Branch[]>([]);
+const selectedBranch = ref<Branch | null>(null);
+const classrooms = ref<Classroom[]>([]);
 
 type CurricularTab = 'carreras' | 'modulos' | 'talleres';
 const activeCurricularTab = ref<CurricularTab>('carreras');
@@ -37,7 +38,7 @@ const userStaffBranchId = computed<number | null>(() => {
 const canViewAllBranches = computed(() => userStaffBranchId.value === null);
 
 const currentBranchSelection = ref<number | 'all'>(
-    props.selectedBranch?.id ?? (userStaffBranchId.value !== null ? userStaffBranchId.value : 'all'),
+    props.branchId ?? (userStaffBranchId.value !== null ? userStaffBranchId.value : 'all'),
 );
 
 async function fetchSedesAulas() {

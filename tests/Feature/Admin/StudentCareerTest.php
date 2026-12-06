@@ -417,12 +417,12 @@ test('enrolling an admitted student in a career module course automatically link
     ]);
 
     $this->actingAs($secre)
-        ->post(route('admin.enrollments.store'), [
+        ->postJson(route('api.admin.enrollments.store'), [
             'scheduled_course_id' => $open->id,
             'student_document' => '76444555',
             'status' => 'activo',
         ])
-        ->assertSessionHasNoErrors();
+        ->assertCreated();
 
     $enrollment = Enrollment::where('student_id', $student->id)
         ->where('scheduled_course_id', $open->id)
