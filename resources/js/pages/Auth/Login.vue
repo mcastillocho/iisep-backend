@@ -1,24 +1,30 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { useApiForm } from '../../lib/api';
+
+interface LoginResponse {
+    message: string;
+    redirect_to: string;
+}
 
 const showPassword = ref(false);
 
-const form = useForm({
+const form = useApiForm({
     login: '',
     password: '',
     remember: false,
 });
 
 function submit() {
-    form.post('/login', {
-        onFinish: () => form.reset('password'),
+    void form.post<LoginResponse>('/api/auth/login', {
+        onSuccess: (res) => {
+            window.location.assign(res?.redirect_to || '/admin');
+        },
+        onFinish: () => {
+            form.reset('password');
+        },
     });
-}
-
-function fillCredentials(user: string, pass: string) {
-    form.login = user;
-    form.password = pass;
 }
 </script>
 
@@ -64,9 +70,9 @@ function fillCredentials(user: string, pass: string) {
             <!-- Tarjeta de Login -->
             <div class="bg-white/95 backdrop-blur-md py-8 px-6 shadow-2xl rounded-2xl sm:px-10 border border-slate-100">
                 <form @submit.prevent="submit" class="space-y-5">
-                    <!-- Alerta de Error de Validación -->
+                    <!-- Alerta de Error de Validación o Rate Limit -->
                     <div
-                        v-if="form.errors.login"
+                        v-if="form.errors.login || form.errors.error"
                         class="rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-800 flex items-start gap-3"
                     >
                         <svg class="h-5 w-5 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -74,7 +80,7 @@ function fillCredentials(user: string, pass: string) {
                         </svg>
                         <div>
                             <span class="font-bold">Error de acceso:</span>
-                            <p class="mt-0.5">{{ form.errors.login }}</p>
+                            <p class="mt-0.5">{{ form.errors.login || form.errors.error }}</p>
                         </div>
                     </div>
 
@@ -168,37 +174,6 @@ function fillCredentials(user: string, pass: string) {
                         </button>
                     </div>
                 </form>
-
-                <!-- Credenciales de Prueba Rápida para Evaluación -->
-                <div class="mt-6 pt-5 border-t border-slate-100">
-                    <p class="text-xs font-bold text-slate-500 uppercase tracking-wider text-center mb-3">
-                        Acceso Rápido de Demostración
-                    </p>
-                    <div class="grid grid-cols-1 gap-2">
-                        <button
-                            type="button"
-                            @click="fillCredentials('admin', 'admin123')"
-                            class="flex items-center justify-between p-2.5 rounded-lg border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/70 text-left transition cursor-pointer"
-                        >
-                            <div>
-                                <span class="text-xs font-bold text-slate-900 block">Super Administrador (Staff)</span>
-                                <span class="text-[11px] font-mono text-emerald-800">admin / admin123</span>
-                            </div>
-                            <span class="text-xs font-bold text-[#2e8b57]">Autollenar &rarr;</span>
-                        </button>
-                        <button
-                            type="button"
-                            @click="fillCredentials('storres', 'admin123')"
-                            class="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-left transition cursor-pointer"
-                        >
-                            <div>
-                                <span class="text-xs font-bold text-slate-900 block">Coordinadora Sede Comas</span>
-                                <span class="text-[11px] font-mono text-slate-600">storres / admin123</span>
-                            </div>
-                            <span class="text-xs font-bold text-slate-600">Autollenar &rarr;</span>
-                        </button>
-                    </div>
-                </div>
             </div>
 
             <!-- Footer Informativo -->

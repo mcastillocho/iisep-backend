@@ -9,15 +9,8 @@ use Illuminate\Support\Facades\Route;
 // Página Principal Pública
 Route::inertia('/', 'Welcome')->name('home');
 
-// Rutas de Autenticación Web
-Route::middleware('guest')->group(function (): void {
-    Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
-    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
-});
-
-Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
-    ->middleware('auth')
-    ->name('logout');
+// Shell Inertia de Login (la autenticación real ocurre vía POST /api/auth/login y POST /api/auth/logout)
+Route::middleware('guest')->get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
 
 // Shells Inertia del Panel Administrativo (todos los datos y mutaciones pasan por /api/admin/*)
 Route::middleware(['auth'])->prefix('admin')->group(function (): void {

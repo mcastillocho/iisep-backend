@@ -14,9 +14,20 @@ use App\Http\Controllers\Api\Admin\StudentCareerController;
 use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\TeacherController;
 use App\Http\Controllers\Api\Admin\WorkshopController;
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\SummaryKpiController;
 use Illuminate\Support\Facades\Route;
+
+// Autenticación API JSON (preparada para migrar a Sanctum sin cambiar el contrato)
+Route::prefix('auth')->name('api.auth.')->group(function (): void {
+    Route::post('/login', [AuthController::class, 'login'])
+        ->middleware('throttle:20,1')
+        ->name('login');
+    Route::post('/logout', [AuthController::class, 'logout'])
+        ->middleware('auth')
+        ->name('logout');
+});
 
 // Perfil y seguridad de cuenta (cualquier usuario autenticado: Staff, Docente, Estudiante o Apoderado)
 Route::middleware(['auth'])->prefix('perfil')->name('api.profile.')->group(function (): void {

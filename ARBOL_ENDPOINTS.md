@@ -16,11 +16,8 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 │   └── GET  /                                       🟡 [Público] Landing pública (Welcome.vue).
 │       └── ⚠️ Aún usa datos de carreras/talleres/sedes hardcodeados en el componente (pendiente API pública `/api/catalogo`).
 │
-├── 📁 /login & /logout (Autenticación Web — AuthenticatedSessionController)
-│   ├── GET  /login                                  🟡 [guest] Formulario de inicio de sesión (Auth/Login.vue).
-│   │   └── ⚠️ Conviene retirar credenciales demo en producción y agregar throttle a POST /login.
-│   ├── POST /login                                  🟡 [guest] Inicia sesión por `username` o `email` (`302` → `/admin` si staff, `/` si otro rol).
-│   └── POST /logout                                 🟢 [auth] Cierra sesión, invalida cookie y regenera token CSRF → `/`.
+├── 📁 /login (Shell de Autenticación — AuthenticatedSessionController@create)
+│   └── GET  /login                                  🟢 [guest] Renderiza el shell Inertia `Auth/Login` (consume `POST /api/auth/login`; sin credenciales demo).
 │
 └── 📁 /admin/* (Shells Inertia — AdminPageController — [auth + Staff])
     ├── GET  /admin                                  🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Index` (consume `/api/admin/kpi`, `/api/admin/sedes`, `/api/admin/aulas`).
@@ -39,7 +36,11 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, `404`, `422`, `500` sin cabecera `Accept: application/json`) y están listos para cambiar de `auth` (sesión web) a `auth:sanctum` en 1 línea.
 
 ```text
-🔌 API REST JSON (routes/api.php — 72 endpoints activos)
+🔌 API REST JSON (routes/api.php — 74 endpoints activos)
+│
+├── 📁 /api/auth (Autenticación — Api\AuthController + ProfileResource)
+│   ├── POST /api/auth/login                         🟢 [público + throttle:20,1 + RateLimiter 5/min] Inicia sesión por `username` o `email`, regenera sesión y devuelve `{ message, redirect_to, user: ProfileResource }`. `422` credenciales inválidas / `429` límite excedido.
+│   └── POST /api/auth/logout                        🟢 [auth] Cierra sesión, invalida cookie, regenera token CSRF y devuelve `{ message, redirect_to: "/" }`.
 │
 ├── 📁 /api/perfil (Perfil y Contraseña — Api\ProfileController + ProfileResource)
 │   ├── GET  /api/perfil                             🟢 [auth — cualquier rol] Datos del usuario autenticado + roles activos (`roles`, `staff`, `teacher`, `student`).
@@ -150,7 +151,7 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 ```text
 🚧 PENDIENTES CONOCIDOS
 │
-├── 🔵 Autenticación API (Sanctum): /api/auth/login y /api/auth/logout para desacoplar Login.vue y Sidebar.vue de la sesión Web.
+├── 🔵 Tokens API (Sanctum): cambiar `auth` → `auth:sanctum` si el frontend pasa a dominio/app independiente (los endpoints `/api/auth/login` y `/api/auth/logout` ya existen).
 ├── 🔵 Catálogo Público: GET /api/catalogo para alimentar Welcome.vue desde PostgreSQL en lugar de datos estáticos.
 ├── 🔵 Vistas Frontend con API ya lista: Docentes, Staff, Carreras de Estudiantes, Mi Perfil (/api/perfil) y panel de Sedes Inactivas.
 ├── 🔵 Optimización de carga: endpoint agregador de lectura (BFF) para Matrículas/Aperturas y Oferta Académica + refresco selectivo.

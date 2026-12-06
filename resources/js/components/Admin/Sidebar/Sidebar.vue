@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { usePage, router } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
+import { api } from '../../../lib/api';
 import OfertaAcademicaMenu from './OfertaAcademicaMenu.vue';
 
 interface Branch {
@@ -85,8 +86,19 @@ const userPositionLabel = computed(() => {
     return pos || 'Personal Administrativo';
 });
 
-function handleLogout() {
-    router.post('/logout');
+const isLoggingOut = ref(false);
+
+async function handleLogout() {
+    if (isLoggingOut.value) return;
+    isLoggingOut.value = true;
+    try {
+        const res = await api.post<{ redirect_to?: string }>('/api/auth/logout');
+        window.location.assign(res?.redirect_to || '/');
+    } catch {
+        window.location.assign('/login');
+    } finally {
+        isLoggingOut.value = false;
+    }
 }
 </script>
 
@@ -402,7 +414,7 @@ function handleLogout() {
                     </div>
                     <div class="overflow-hidden leading-tight">
                         <p class="truncate text-xs font-bold text-slate-900">
-                            {{ currentUser?.full_name || 'Sofia Torres Castro' }}
+                            {{ currentUser?.full_name || 'Personal IISEP' }}
                         </p>
                         <p class="truncate text-[11px] text-slate-500">
                             {{ userPositionLabel }}
@@ -413,8 +425,9 @@ function handleLogout() {
                 <!-- Botón de Cerrar Sesión -->
                 <button
                     @click="handleLogout"
+                    :disabled="isLoggingOut"
                     type="button"
-                    class="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition cursor-pointer shrink-0"
+                    class="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition cursor-pointer shrink-0 disabled:opacity-50"
                     title="Cerrar Sesión"
                 >
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
