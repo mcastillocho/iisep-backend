@@ -41,33 +41,39 @@ const currentBranchSelection = ref<number | 'all'>(
     props.branchId ?? (userStaffBranchId.value !== null ? userStaffBranchId.value : 'all'),
 );
 
+async function fetchBranchesList() {
+    const listRes = await api.get<{ data: Branch[] }>('/api/admin/sedes');
+    branches.value = listRes.data.map((b) => ({
+        ...b,
+        address: b.address ?? '',
+        phone: b.phone ?? '',
+    }));
+}
+
+async function fetchBranchDetailOrRooms() {
+    if (currentBranchSelection.value !== 'all') {
+        const detailRes = await api.get<{ data: Branch & { classrooms?: Classroom[] } }>(
+            `/api/admin/sedes/${currentBranchSelection.value}`,
+        );
+        selectedBranch.value = {
+            ...detailRes.data,
+            address: detailRes.data.address ?? '',
+            phone: detailRes.data.phone ?? '',
+        };
+        classrooms.value = (detailRes.data.classrooms ?? []).map((c) => ({
+            ...c,
+            branch_name: detailRes.data.name,
+        }));
+    } else {
+        selectedBranch.value = null;
+        const roomsRes = await api.get<{ data: Classroom[] }>('/api/admin/aulas');
+        classrooms.value = roomsRes.data;
+    }
+}
+
 async function fetchSedesAulas() {
     try {
-        const listRes = await api.get<{ data: Branch[] }>('/api/admin/sedes');
-        branches.value = listRes.data.map((b) => ({
-            ...b,
-            address: b.address ?? '',
-            phone: b.phone ?? '',
-        }));
-
-        if (currentBranchSelection.value !== 'all') {
-            const detailRes = await api.get<{ data: Branch & { classrooms?: Classroom[] } }>(
-                `/api/admin/sedes/${currentBranchSelection.value}`,
-            );
-            selectedBranch.value = {
-                ...detailRes.data,
-                address: detailRes.data.address ?? '',
-                phone: detailRes.data.phone ?? '',
-            };
-            classrooms.value = (detailRes.data.classrooms ?? []).map((c) => ({
-                ...c,
-                branch_name: detailRes.data.name,
-            }));
-        } else {
-            selectedBranch.value = null;
-            const roomsRes = await api.get<{ data: Classroom[] }>('/api/admin/aulas');
-            classrooms.value = roomsRes.data;
-        }
+        await Promise.all([fetchBranchesList(), fetchBranchDetailOrRooms()]);
     } catch (err) {
         triggerToast(getApiErrorMessage(err, 'Error al cargar sedes y aulas desde la API.'));
     }
@@ -77,8 +83,12 @@ onMounted(() => {
     void fetchSedesAulas();
 });
 
-watch(currentBranchSelection, () => {
-    void fetchSedesAulas();
+watch(currentBranchSelection, async () => {
+    try {
+        await fetchBranchDetailOrRooms();
+    } catch (err) {
+        triggerToast(getApiErrorMessage(err, 'Error al cargar los datos de la sede.'));
+    }
 });
 
 const selectedBranchId = computed<number | 'all'>({

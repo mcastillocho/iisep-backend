@@ -145,31 +145,19 @@ const students = ref<StudentRecord[]>([]);
 const kpi = ref<AdminKpiSummary | null>(null);
 const isLoadingKpi = ref(false);
 
-async function loadBranchesAndClassrooms() {
+async function loadBranches() {
     try {
-        const [branchesRes, classroomsRes] = await Promise.all([
-            api.get<{
-                data: Array<{
-                    id: number;
-                    name: string;
-                    code: string;
-                    address: string | null;
-                    phone: string | null;
-                    classrooms_count?: number;
-                    total_capacity?: number;
-                }>;
-            }>('/api/admin/sedes'),
-            api.get<{
-                data: Array<{
-                    id: number;
-                    branch_id: number;
-                    branch_name: string | null;
-                    name: string;
-                    capacity: number | null;
-                    schedules_count?: number;
-                }>;
-            }>('/api/admin/aulas'),
-        ]);
+        const branchesRes = await api.get<{
+            data: Array<{
+                id: number;
+                name: string;
+                code: string;
+                address: string | null;
+                phone: string | null;
+                classrooms_count?: number;
+                total_capacity?: number;
+            }>;
+        }>('/api/admin/sedes');
 
         branches.value = (branchesRes.data ?? []).map((b) => ({
             id: b.id,
@@ -180,17 +168,8 @@ async function loadBranchesAndClassrooms() {
             classrooms_count: b.classrooms_count,
             total_capacity: b.total_capacity,
         }));
-
-        classrooms.value = (classroomsRes.data ?? []).map((c) => ({
-            id: c.id,
-            branch_id: c.branch_id,
-            branch_name: c.branch_name ?? '',
-            name: c.name,
-            capacity: c.capacity ?? null,
-            schedules_count: c.schedules_count,
-        }));
     } catch (err) {
-        triggerToast(getApiErrorMessage(err, 'No se pudieron cargar las sedes y aulas.'));
+        triggerToast(getApiErrorMessage(err, 'No se pudieron cargar las sedes.'));
     }
 }
 
@@ -211,7 +190,7 @@ async function loadKpi() {
 }
 
 async function refreshDashboard() {
-    await Promise.all([loadBranchesAndClassrooms(), loadKpi()]);
+    await Promise.all([loadBranches(), loadKpi()]);
 }
 
 onMounted(() => {

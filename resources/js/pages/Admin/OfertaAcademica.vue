@@ -10,6 +10,13 @@ import OfertaAcademicaView, {
 import Sidebar from '../../components/Admin/Sidebar/Sidebar.vue';
 import { api, getApiErrorMessage } from '../../lib/api';
 
+interface AcademicOfferContextResponse {
+    branches: Branch[];
+    careers: Career[];
+    modules: ModuleItem[];
+    courses: CourseItem[];
+}
+
 const branches = ref<Branch[]>([]);
 const careers = ref<Career[]>([]);
 const allModulesPool = ref<ModuleItem[]>([]);
@@ -17,63 +24,14 @@ const coursesList = ref<CourseItem[]>([]);
 
 async function fetchOfferData() {
     try {
-        const [branchesRes, careersRes, modulesRes, coursesRes] = await Promise.all([
-            api.get<{ data: Array<Branch & { address: string | null; phone: string | null }> }>('/api/admin/sedes'),
-            api.get<{ data: Array<any> }>('/api/admin/carreras'),
-            api.get<{ data: Array<any> }>('/api/admin/modulos'),
-            api.get<{ data: Array<any> }>('/api/admin/talleres'),
-        ]);
+        const res = await api.get<AcademicOfferContextResponse>(
+            '/api/admin/oferta-academica/contexto',
+        );
 
-        branches.value = branchesRes.data.map((b) => ({
-            ...b,
-            address: b.address ?? '',
-            phone: b.phone ?? '',
-        }));
-
-        careers.value = careersRes.data.map((c) => ({
-            id: c.id,
-            name: c.name,
-            description: c.description ?? '',
-            duration_in_weeks: c.duration_in_weeks ?? undefined,
-            available_branch_ids: c.available_branch_ids ?? [],
-            students_count: c.students_count ?? 0,
-            has_dependencies: (c.students_count ?? 0) > 0,
-            modules: (c.modules ?? []).map((m: any, idx: number) => ({
-                id: m.id,
-                name: m.name,
-                duration_in_weeks: m.duration_in_weeks ?? 8,
-                order: m.order ?? idx + 1,
-            })),
-        }));
-
-        allModulesPool.value = modulesRes.data.map((m) => ({
-            id: m.id,
-            name: m.name,
-            description: m.description ?? '',
-            duration_in_weeks: m.duration_in_weeks ?? 8,
-            careers_associated: (m.careers ?? []).map((c: any) => c.name),
-            courses_count: m.courses_count ?? (m.courses?.length ?? 0),
-            has_dependencies: (m.courses_count ?? 0) > 0 || (m.careers_count ?? 0) > 0,
-            courses: (m.courses ?? []).map((c: any) => ({
-                id: c.id,
-                name: c.name,
-                description: c.description ?? '',
-                duration_in_weeks: c.duration_in_weeks ?? 4,
-                is_workshop: Boolean(c.is_workshop),
-            })),
-        }));
-
-        coursesList.value = coursesRes.data.map((c) => ({
-            id: c.id,
-            module_id: c.module_id ?? null,
-            module_name: c.module_name ?? undefined,
-            name: c.name,
-            description: c.description ?? '',
-            duration_in_weeks: c.duration_in_weeks ?? 4,
-            is_workshop: Boolean(c.is_workshop),
-            scheduled_courses_count: c.scheduled_courses_count ?? 0,
-            has_scheduled_courses: (c.scheduled_courses_count ?? 0) > 0,
-        }));
+        branches.value = res.branches ?? [];
+        careers.value = res.careers ?? [];
+        allModulesPool.value = res.modules ?? [];
+        coursesList.value = res.courses ?? [];
     } catch (err) {
         triggerToast(getApiErrorMessage(err, 'Error al cargar la oferta académica desde la API.'));
     }

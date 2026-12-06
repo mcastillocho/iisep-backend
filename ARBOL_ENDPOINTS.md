@@ -36,7 +36,7 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, `404`, `422`, `500` sin cabecera `Accept: application/json`) y están listos para cambiar de `auth` (sesión web) a `auth:sanctum` en 1 línea.
 
 ```text
-🔌 API REST JSON (routes/api.php — 75 endpoints activos)
+🔌 API REST JSON (routes/api.php — 76 endpoints activos)
 │
 ├── 📁 /api/auth (Autenticación — Api\AuthController + ProfileResource)
 │   ├── POST /api/auth/login                         🟢 [público + throttle:20,1 + RateLimiter 5/min] Inicia sesión por `username` o `email`, regenera sesión y devuelve `{ message, redirect_to, user: ProfileResource }`. `422` credenciales inválidas / `429` límite excedido.
@@ -50,6 +50,9 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 ├── 📁 /api/admin/kpi (Resumen & KPIs — Api\SummaryKpiController + SummaryKpiResource)
 │   └── GET  /api/admin/kpi                          🟢 [auth + Staff (Nivel 1–4) + sede] Getter único plano clave-valor con agregados SQL reales (`?branch_id`, `?date`).
 │       └── ↳ `{ date, branch_id, active_branches, active_classrooms, total_classroom_capacity, active_careers, active_modules, active_courses, active_workshops, active_scheduled_courses, upcoming_scheduled_courses, active_enrollments, pre_enrollments, completed_enrollments, occupancy_percentage, total_students, active_student_careers, reserved_student_careers, graduated_student_careers, active_teachers, active_staff, today_attendances_total, today_attendances_present, today_attendances_late, today_attendances_absent, today_attendances_justified, today_cross_attendances, today_attendance_rate }`.
+│
+├── 📁 /api/admin/oferta-academica/contexto (Api\Admin\AcademicOfferContextController + AcademicOfferContextResource)
+│   └── GET  /api/admin/oferta-academica/contexto    🟢 [auth + Staff (Nivel 1–4)] Devuelve en 1 solo JSON `{ branches, careers, modules, courses }` con dependencias, conteos y alcance de sede en `branches`.
 │
 ├── 📁 /api/admin/sedes (Api\Admin\BranchController + BranchResource)
 │   ├── GET    /api/admin/sedes                      🟢 [auth + Staff + sede] Lista sedes con `classrooms_count` y `total_capacity` (`?search`, `?include_inactive=1` solo Admin).
@@ -155,6 +158,5 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 ├── 🔵 Tokens API (Sanctum): cambiar `auth` → `auth:sanctum` si el frontend pasa a dominio/app independiente (los endpoints `/api/auth/login` y `/api/auth/logout` ya existen).
 ├── 🔵 Catálogo Público: GET /api/catalogo para alimentar Welcome.vue desde PostgreSQL en lugar de datos estáticos.
 ├── 🔵 Vistas Frontend con API ya lista: Docentes, Staff, Carreras de Estudiantes, Mi Perfil (/api/perfil) y panel de Sedes Inactivas.
-├── 🔵 Optimización de carga restante: endpoint agregador de lectura para Oferta Académica + micro-ajustes en SedesAulas/Index.
 └── 🔵 Portales por rol: /docente/* (mis cursos y asistencia) y /estudiante/* (horarios, notas y asistencias).
 ```

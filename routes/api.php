@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Admin\AcademicOfferContextController;
 use App\Http\Controllers\Api\Admin\AttendanceController;
 use App\Http\Controllers\Api\Admin\BranchController;
 use App\Http\Controllers\Api\Admin\CareerController;
@@ -43,6 +44,7 @@ Route::middleware(['auth'])->prefix('perfil')->name('api.profile.')->group(funct
 // Nota: actualmente usa sesión web (`auth`); al activar Sanctum basta cambiar a `auth:sanctum`.
 Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function (): void {
     Route::get('/kpi', SummaryKpiController::class)->name('kpi');
+    Route::get('/oferta-academica/contexto', AcademicOfferContextController::class)->name('academic-offer.context');
 
     Route::prefix('sedes')->name('branches.')->group(function (): void {
         Route::get('/', [BranchController::class, 'index'])->name('index');
