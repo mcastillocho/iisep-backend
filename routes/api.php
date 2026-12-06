@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\Admin\AttendanceController;
+use App\Http\Controllers\Api\Admin\TeacherController;
 use Illuminate\Support\Facades\Route;
 
 // API REST JSON del Panel Administrativo
@@ -17,5 +18,14 @@ Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function
         Route::post('/', [AttendanceController::class, 'store'])->name('store');
         Route::post('/nomina', [AttendanceController::class, 'storeRoster'])->name('bulk');
         Route::put('/{attendance}', [AttendanceController::class, 'update'])->whereNumber('attendance')->name('update');
+    });
+
+    Route::prefix('docentes')->name('teachers.')->group(function (): void {
+        Route::get('/', [TeacherController::class, 'index'])->name('index');
+        Route::get('/{teacher}', [TeacherController::class, 'show'])->whereNumber('teacher')->name('show');
+        Route::post('/', [TeacherController::class, 'store'])->name('store');
+        Route::put('/{teacher}', [TeacherController::class, 'update'])->whereNumber('teacher')->name('update');
+        Route::delete('/{teacher}', [TeacherController::class, 'destroy'])->whereNumber('teacher')->name('destroy');
+        Route::patch('/{teacher}/reactivar', [TeacherController::class, 'restore'])->withTrashed()->whereNumber('teacher')->name('restore');
     });
 });

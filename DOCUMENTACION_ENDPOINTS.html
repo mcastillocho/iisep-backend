@@ -315,12 +315,12 @@
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi k-green"><div class="num">46</div><div class="lbl">Endpoints Registrados (39 web + 6 API JSON + /up)</div></div>
+      <div class="kpi k-green"><div class="num">52</div><div class="lbl">Endpoints Registrados (39 web + 12 API JSON + /up)</div></div>
       <div class="kpi k-red"><div class="num">10</div><div class="lbl">Riesgos Críticos de Seguridad</div></div>
       <div class="kpi k-orange"><div class="num">11</div><div class="lbl">Riesgos de BD / Error 500 / Pérdida de Datos</div></div>
       <div class="kpi k-purple"><div class="num">7</div><div class="lbl">Elementos UI Pendientes de Conexión</div></div>
-      <div class="kpi k-blue"><div class="num">7</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
-      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias Backend (API JSON + Resources)</div></div>
+      <div class="kpi k-blue"><div class="num">6</div><div class="lbl">Módulos / Rutas Pendientes (BD sin CRUD)</div></div>
+      <div class="kpi k-green"><div class="num">100%</div><div class="lbl">Asistencias + Docentes (API REST JSON)</div></div>
     </div>
   </div>
 </header>
@@ -532,14 +532,14 @@
   <section id="sec-endpoints">
     <div class="sec-header">
       <h2><span class="sec-num">3</span> Catálogo Profundo de Endpoints (Principales, Variantes, Parámetros, Permisos y Payloads)</h2>
-      <span id="visible-counter" class="badge b-gray">Mostrando 45 variantes (46 rutas)</span>
+      <span id="visible-counter" class="badge b-gray">Mostrando 51 variantes (52 rutas)</span>
     </div>
 
     <!-- Barra de Filtros Interactivos -->
     <div class="toolbar">
       <input type="text" id="searchInput" class="search-input" placeholder="Buscar por ruta (/admin/matriculas), método (POST), controlador, campo (notes, guardian) o hallazgo..." oninput="filterEndpoints()" />
       <div class="filter-pills">
-        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (45)</button>
+        <button class="fpill active" data-filter="all" onclick="setStatusFilter('all', this)">Todos (51)</button>
         <button class="fpill f-crit" data-filter="crit" onclick="setStatusFilter('crit', this)">Críticos / Rotos</button>
         <button class="fpill f-warn" data-filter="warn" onclick="setStatusFilter('warn', this)">Riesgos / Inconsistencias</button>
         <button class="fpill" data-filter="miss" onclick="setStatusFilter('miss', this)">Mock / Desconectados</button>
@@ -2305,6 +2305,131 @@
         </div>
       </div>
     </div>
+
+    <!-- ============================================================ -->
+    <!-- GRUPO 8: DOCENTES (API REST JSON)                            -->
+    <!-- ============================================================ -->
+    <div class="group-card">
+      <div class="group-head">
+        <div>
+          <h3>Endpoint Principal 8: Docentes (<code>/api/admin/docentes/*</code>)</h3>
+          <div class="g-sub">Rutas API: <code>routes/api.php</code> (<code>ForceJsonResponse</code>) &bull; Controlador: <code>Api\Admin\TeacherController</code> &bull; Resource: <code>TeacherResource</code></div>
+        </div>
+        <span class="badge b-ok">API REST JSON + Select/With + Multi-Rol</span>
+      </div>
+
+      <!-- GET /api/admin/docentes -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/docentes</span>
+            <span class="v-name">api.admin.teachers.index</span>
+            <span class="v-action">Api\Admin\TeacherController@index</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Staff Nivel 1–4</span>
+            <span class="badge b-ok">Paginación Opcional</span>
+          </div>
+        </div>
+        <p class="v-desc">Lista docentes con <code>select()</code>, <code>with()</code> y <code>withCount()</code> de cursos activos/futuros. Soporta búsqueda por nombre/documento/correo/especialidad, paginación opcional y consulta de inactivos para Admin.</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Staff Nivel 1–4 (<code>?include_inactive=1</code> exclusivo Admin General)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Query Params</div><div class="p-val"><code>?search</code> (max:120), <code>?per_page</code> (1..100), <code>?include_inactive</code> (bool, Admin)</div></div>
+        </div>
+      </div>
+
+      <!-- GET /api/admin/docentes/{teacher} -->
+      <div class="variant v-ok" data-status="ok" data-method="GET">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-get">GET</span>
+            <span class="v-uri">/api/admin/docentes/{teacher}</span>
+            <span class="v-name">api.admin.teachers.show</span>
+            <span class="v-action">Api\Admin\TeacherController@show</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Staff Nivel 1–4</span>
+          </div>
+        </div>
+        <p class="v-desc">Devuelve el detalle del docente y sus <code>scheduled_courses</code> (sede, curso, fechas y horarios con aula) usando <code>TeacherResource</code>.</p>
+      </div>
+
+      <!-- POST /api/admin/docentes -->
+      <div class="variant v-ok" data-status="ok" data-method="POST">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-post">POST</span>
+            <span class="v-uri">/api/admin/docentes</span>
+            <span class="v-name">api.admin.teachers.store</span>
+            <span class="v-action">Api\Admin\TeacherController@store</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON (HTTP 201)</span>
+            <span class="badge b-ok">Auth: Coord / Admin (N3–4)</span>
+            <span class="badge b-ok">Vinculación Multi-Rol Segura</span>
+          </div>
+        </div>
+        <p class="v-desc">Crea un docente nuevo (<code>User</code> + <code>Teacher</code>) en <code>DB::transaction()</code> autogenerando <code>username = doc_&lt;doc&gt;</code> y <code>password = &lt;doc&gt;</code> si se omiten. Si el documento ya existe en <code>users</code>, vincula el rol docente sin sobreescribir identidad ni credenciales.</p>
+        <div class="perm-box">
+          <div class="perm-item"><div class="p-lbl">Autorización Backend</div><div class="p-val"><span class="hl-green">Coordinación Académica o Admin General (HTTP 403 a Secre/Recep/No-staff)</span></div></div>
+          <div class="perm-item"><div class="p-lbl">Body</div><div class="p-val"><code>document</code> (req), <code>document_type</code>, <code>first_name</code> &amp; <code>paternal_surname</code> (req si es nuevo), <code>maternal_surname</code>, <code>birth_date</code>, <code>email</code>, <code>phone</code>, <code>specialty</code>, <code>username?</code>, <code>password?</code></div></div>
+        </div>
+      </div>
+
+      <!-- PUT /api/admin/docentes/{teacher} -->
+      <div class="variant v-ok" data-status="ok" data-method="PUT">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-put">PUT</span>
+            <span class="v-uri">/api/admin/docentes/{teacher}</span>
+            <span class="v-name">api.admin.teachers.update</span>
+            <span class="v-action">Api\Admin\TeacherController@update</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Coord / Admin + Anti-Escalamiento</span>
+          </div>
+        </div>
+        <p class="v-desc">Actualiza datos personales, contacto, especialidad y opcionalmente <code>username/password</code> en <code>DB::transaction()</code>. Bloquea con <code>403</code> si un Coordinador intenta editar un docente que también es Admin General.</p>
+      </div>
+
+      <!-- DELETE /api/admin/docentes/{teacher} -->
+      <div class="variant v-ok" data-status="ok" data-method="DELETE">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-delete">DELETE</span>
+            <span class="v-uri">/api/admin/docentes/{teacher}</span>
+            <span class="v-name">api.admin.teachers.destroy</span>
+            <span class="v-action">Api\Admin\TeacherController@destroy</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Solo Admin (N4)</span>
+          </div>
+        </div>
+        <p class="v-desc">Da de baja lógica únicamente el perfil <code>Teacher</code> (preservando <code>User</code> y otros roles). Bloquea con <code>422</code> si tiene cursos programados vigentes o futuros (<code>end_date &gt;= hoy Lima</code>).</p>
+      </div>
+
+      <!-- PATCH /api/admin/docentes/{teacher}/reactivar -->
+      <div class="variant v-ok" data-status="ok" data-method="PATCH">
+        <div class="v-top">
+          <div class="v-route">
+            <span class="m-badge m-patch">PATCH</span>
+            <span class="v-uri">/api/admin/docentes/{teacher}/reactivar</span>
+            <span class="v-name">api.admin.teachers.restore</span>
+            <span class="v-action">Api\Admin\TeacherController@restore</span>
+          </div>
+          <div class="v-badges">
+            <span class="badge b-ok">API JSON</span>
+            <span class="badge b-ok">Auth: Solo Admin (N4)</span>
+          </div>
+        </div>
+        <p class="v-desc">Reactiva un perfil docente dado de baja (<code>withTrashed</code>). Devuelve <code>422</code> si ya está activo o si su cuenta <code>User</code> base está eliminada.</p>
+      </div>
+    </div>
   </section>
 
   <!-- ===================================================================== -->
@@ -2409,7 +2534,7 @@
   <section id="sec-faltantes">
     <div class="sec-header">
       <h2><span class="sec-num">5</span> Endpoints y Módulos Pendientes / Faltantes (Tablas BD ya creadas sin CRUD)</h2>
-      <span class="badge b-miss">7 áreas pendientes detectadas</span>
+      <span class="badge b-miss">6 áreas pendientes detectadas</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2424,18 +2549,7 @@
         </thead>
         <tbody>
           <tr class="row-blue">
-            <td><strong>1. Gestión de Docentes</strong><br/>Tabla: <code>teachers</code></td>
-            <td>
-              <code>GET /admin/docentes</code><br/>
-              <code>POST /admin/docentes</code><br/>
-              <code>PUT /admin/docentes/{teacher}</code><br/>
-              <code>DELETE /admin/docentes/{teacher}</code>
-            </td>
-            <td>Nivel 3–4 (Coordinación / Dirección)</td>
-            <td><code>ScheduledCourseController</code> depende de <code>teachers</code> para asignar profesor a cada apertura, pero <strong>no existe forma de crear/editar docentes desde la app</strong> (solo existen los 5 del seeder).</td>
-          </tr>
-          <tr class="row-blue">
-            <td><strong>3. Personal Administrativo (Staff)</strong><br/>Tabla: <code>staff</code></td>
+            <td><strong>1. Personal Administrativo (Staff)</strong><br/>Tabla: <code>staff</code></td>
             <td>
               <code>GET /admin/staff</code><br/>
               <code>POST /admin/staff</code><br/>
@@ -2500,7 +2614,7 @@
   <section id="sec-tests">
     <div class="sec-header">
       <h2><span class="sec-num">6</span> Estado de Cobertura de Tests Actuales (Base para Fase 2: Validación Funcional)</h2>
-      <span class="badge b-gray">7 archivos Pest Feature existentes</span>
+      <span class="badge b-gray">8 archivos Pest Feature existentes</span>
     </div>
 
     <div class="tbl-wrap">
@@ -2552,6 +2666,11 @@
             <td><code>AttendanceTest.php</code> (7 tests)</td>
             <td><code>GET /admin/asistencias</code>, <code>GET /api/admin/asistencias/sesiones</code>, <code>GET /sesiones/{id}</code>, <code>GET /buscar-dni</code>, <code>POST /api/admin/asistencias</code>, <code>POST /nomina</code>, <code>PUT /{attendance}</code></td>
             <td>Cubre permisos por sede (Nivel 1–4 y bloqueo no-staff), filtros de sesiones/búsqueda/estado, solo-lectura en DNI, upsert individual, regularización pasada, rechazo de fecha futura, asistencia cruzada inter-sede, guardado atómico de nómina, edición y contrato JSON estricto en 401/404/422 sin header <code>Accept</code>.</td>
+          </tr>
+          <tr>
+            <td><code>TeacherTest.php</code> (5 tests)</td>
+            <td><code>GET /api/admin/docentes</code>, <code>GET /api/admin/docentes/{teacher}</code>, <code>POST/PUT/DELETE /api/admin/docentes</code>, <code>PATCH /api/admin/docentes/{teacher}/reactivar</code></td>
+            <td>Cubre permisos jerárquicos (Staff lectura, Coord/Admin creación/edición, solo Admin baja/reactivación), búsqueda, paginación, autogeneración de credenciales, vinculación multi-rol sin sobreescribir usuario, anti-escalamiento y bloqueo de baja con cursos vigentes.</td>
           </tr>
         </tbody>
       </table>
