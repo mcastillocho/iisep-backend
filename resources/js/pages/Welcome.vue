@@ -1,100 +1,133 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { api } from '../lib/api';
 
-const page = usePage();
-const user = computed(() => page.props.auth?.user);
+interface PublicBranch {
+    id: number;
+    name: string;
+    code: string;
+    address: string;
+    phone: string;
+    classrooms_count: number;
+}
 
-const careers = [
-    {
-        title: 'Computación e Informática',
-        category: 'Tecnología',
-        icon: 'computer',
-        duration: '1 a 2 Años (Modular)',
-        badge: 'Certificación Oficial MINEDU',
-        description:
-            'Aprende gestión de sistemas, soporte y mantenimiento de equipos, redes de datos, bases de datos y desarrollo de aplicaciones para empresas.',
-        features: ['Ofimática avanzada', 'Soporte de hardware y redes', 'Desarrollo web y bases de datos'],
-        color: 'from-blue-600 to-indigo-700',
-    },
-    {
-        title: 'Logística y Gestión de Almacenes',
-        category: 'Gestión Empresarial',
-        icon: 'truck',
-        duration: '1 Año (Modular)',
-        badge: 'Alta Demanda Laboral',
-        description:
-            'Capacítate en control de inventarios, gestión de almacenes, Kardex, compras, despachos y cadena de suministros con herramientas digitales.',
-        features: ['Control de stock e inventarios', 'Operaciones de almacén y despacho', 'Software logístico y Excel'],
-        color: 'from-amber-600 to-orange-700',
-    },
-    {
-        title: 'Gastronomía y Arte Culinario',
-        category: 'Alimentos y Bebidas',
-        icon: 'utensils',
-        duration: '1 a 2 Años (Modular)',
-        badge: 'Talleres Prácticos 100%',
-        description:
-            'Domina las técnicas de cocina peruana, internacional, pescados y mariscos, buffet y gestión de negocios culinarios con altos estándares.',
-        features: ['Cocina peruana e internacional', 'Buenas Prácticas de Manufactura (BPM)', 'Costos y gestión de restaurantes'],
-        color: 'from-rose-600 to-red-700',
-    },
-    {
-        title: 'Cosmetología y Estética Integral',
-        category: 'Cuidado y Belleza',
-        icon: 'sparkles',
-        duration: '1 Año (Modular)',
-        badge: 'Inserción o Emprendimiento',
-        description:
-            'Especialízate en corte y diseño capilar, colorimetría, peinados para eventos, manicure, pedicure y tratamientos estéticos modernos.',
-        features: ['Colorimetría y mechas avanzadas', 'Corte dama, caballero y niños', 'Tratamientos capilares y faciales'],
-        color: 'from-pink-600 to-rose-700',
-    },
-    {
-        title: 'Instalaciones Electrotécnicas',
-        category: 'Ingeniería Técnica',
-        icon: 'bolt',
-        duration: '1 Año (Modular)',
-        badge: 'Certificación Técnica',
-        description:
-            'Aprende diseño, instalación y mantenimiento de tableros eléctricos residenciales y comerciales conforme al Código Nacional de Electricidad.',
-        features: ['Instalaciones residenciales y comerciales', 'Tableros de distribución y pozo a tierra', 'Normas de seguridad eléctrica'],
-        color: 'from-emerald-600 to-teal-800',
-    },
+interface PublicCareerModule {
+    id: number;
+    name: string;
+    duration_in_weeks: number;
+    order: number;
+}
+
+interface PublicCareer {
+    id: number;
+    name: string;
+    description: string;
+    duration_in_weeks: number | null;
+    modules: PublicCareerModule[];
+    branches: Array<{ id: number; name: string }>;
+}
+
+interface PublicWorkshop {
+    id: number;
+    name: string;
+    description: string;
+    duration_in_weeks: number;
+}
+
+interface PublicCatalogResponse {
+    branches: PublicBranch[];
+    careers: PublicCareer[];
+    workshops: PublicWorkshop[];
+}
+
+interface AuthUser {
+    id: number;
+    username: string;
+    full_name?: string;
+    staff?: { id: number } | null;
+}
+
+const page = usePage<{ auth?: { user?: AuthUser | null } }>();
+const user = computed(() => page.props.auth?.user ?? null);
+const isStaff = computed(() => Boolean(user.value?.staff));
+
+const branches = ref<PublicBranch[]>([]);
+const careers = ref<PublicCareer[]>([]);
+const workshops = ref<PublicWorkshop[]>([]);
+const isLoadingCatalog = ref(true);
+const catalogError = ref(false);
+const isLoggingOut = ref(false);
+
+const careerGradients = [
+    'from-blue-600 to-indigo-700',
+    'from-amber-600 to-orange-700',
+    'from-rose-600 to-red-700',
+    'from-pink-600 to-rose-700',
+    'from-emerald-600 to-teal-800',
+    'from-cyan-600 to-sky-700',
 ];
 
-const workshops = [
-    { name: 'Ofimática Empresarial', duration: '2 a 3 Meses', icon: 'file-text' },
-    { name: 'Barber Shop & Fade Pro', duration: '2 Meses', icon: 'scissors' },
-    { name: 'Uñas Acrílicas & Polygel', duration: '2 Meses', icon: 'hand' },
-    { name: 'Ensamblaje y Redes de PC', duration: '3 Meses', icon: 'cpu' },
-    { name: 'Diseño Gráfico Publicitario', duration: '3 Meses', icon: 'palette' },
-    { name: 'Pastelería y Repostería Fina', duration: '3 Meses', icon: 'cake' },
-    { name: 'Bartender y Coctelería', duration: '2 Meses', icon: 'wine' },
-];
+function getCareerGradient(index: number): string {
+    return careerGradients[index % careerGradients.length];
+}
 
-const branches = [
-    {
-        name: 'Sede Comas (La Pascana)',
-        address: 'Av. Túpac Amaru 3850 – La Pascana',
-        reference: 'Al costado de Plaza Vea La Pascana',
-        phones: ['970 518 364', '(01) 698-0498'],
-        schedule: 'Lunes a Domingo: 8:00 am - 8:00 pm',
-        highlights: 'Talleres de cómputo equipados, cocina profesional y salones de estética.',
-    },
-    {
-        name: 'Sede Puente Piedra (Centro)',
-        address: 'Jr. Ricardo Palma 241',
-        reference: '2do piso de la oficina RENIEC',
-        phones: ['987 710 344'],
-        schedule: 'Lunes a Domingo: 8:00 am - 8:00 pm',
-        highlights: 'Ubicación céntrica de rápido acceso con aulas climatizadas y talleres modernos.',
-    },
-];
+function formatWeeks(weeks: number | null | undefined): string {
+    if (!weeks || weeks <= 0) return 'Plan modular';
+    if (weeks >= 8) {
+        const months = Math.round(weeks / 4);
+        return `${weeks} semanas (~${months} meses)`;
+    }
+    return `${weeks} ${weeks === 1 ? 'semana' : 'semanas'}`;
+}
+
+const branchesWithPhone = computed(() =>
+    branches.value.filter((b) => b.phone.trim() !== ''),
+);
+
+const branchNamesSummary = computed(() => {
+    const names = branches.value.map((b) => b.name);
+    if (names.length === 0) return 'nuestras sedes oficiales';
+    if (names.length === 1) return names[0];
+    if (names.length === 2) return `${names[0]} y ${names[1]}`;
+    return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+});
+
+async function loadCatalog() {
+    isLoadingCatalog.value = true;
+    catalogError.value = false;
+    try {
+        const res = await api.get<PublicCatalogResponse>('/api/catalogo');
+        branches.value = res.branches ?? [];
+        careers.value = res.careers ?? [];
+        workshops.value = res.workshops ?? [];
+    } catch {
+        catalogError.value = true;
+    } finally {
+        isLoadingCatalog.value = false;
+    }
+}
+
+async function handleLogout() {
+    if (isLoggingOut.value) return;
+    isLoggingOut.value = true;
+    try {
+        const res = await api.post<{ redirect_to?: string }>('/api/auth/logout');
+        window.location.assign(res?.redirect_to || '/');
+    } catch {
+        window.location.assign('/');
+    } finally {
+        isLoggingOut.value = false;
+    }
+}
+
+onMounted(() => {
+    void loadCatalog();
+});
 </script>
 
 <template>
-    <Head title="CETPRO IISEP - Centro de Educación Técnico Productiva | Sedes Comas y Puente Piedra">
+    <Head title="CETPRO IISEP - Centro de Educación Técnico Productiva">
         <link rel="preconnect" href="https://rsms.me/" />
         <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
     </Head>
@@ -111,18 +144,16 @@ const branches = [
                     <span class="hidden md:inline text-slate-600">|</span>
                     <span class="hidden md:inline text-slate-400">DRELM - UGEL 04</span>
                 </div>
-                <div class="flex items-center gap-4 text-slate-300">
-                    <span class="inline-flex items-center gap-1">
+                <div v-if="branchesWithPhone.length > 0" class="flex flex-wrap items-center gap-4 text-slate-300">
+                    <span
+                        v-for="branch in branchesWithPhone"
+                        :key="branch.id"
+                        class="inline-flex items-center gap-1"
+                    >
                         <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
                         </svg>
-                        Comas: 970 518 364
-                    </span>
-                    <span class="inline-flex items-center gap-1">
-                        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                        </svg>
-                        Puente Piedra: 987 710 344
+                        {{ branch.name }}: {{ branch.phone }}
                     </span>
                 </div>
             </div>
@@ -151,12 +182,11 @@ const branches = [
                     <a href="#carreras" class="hover:text-[#2e8b57] transition-colors">Carreras Técnicas</a>
                     <a href="#talleres" class="hover:text-[#2e8b57] transition-colors">Cursos Cortos</a>
                     <a href="#sedes" class="hover:text-[#2e8b57] transition-colors">Sedes y Horarios</a>
-                    <a href="#beneficios" class="hover:text-[#2e8b57] transition-colors">¿Por qué IISEP?</a>
                 </nav>
 
                 <!-- Acciones / Botón de Login -->
                 <div class="flex items-center gap-3">
-                    <template v-if="user">
+                    <template v-if="isStaff && user">
                         <Link
                             href="/admin"
                             class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold shadow-md hover:bg-slate-800 transition"
@@ -167,6 +197,20 @@ const branches = [
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                             </svg>
                         </Link>
+                    </template>
+                    <template v-else-if="user">
+                        <span class="hidden sm:inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">
+                            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                            {{ user.full_name || user.username }}
+                        </span>
+                        <button
+                            type="button"
+                            :disabled="isLoggingOut"
+                            @click="handleLogout"
+                            class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+                        >
+                            Cerrar sesión
+                        </button>
                     </template>
                     <template v-else>
                         <Link
@@ -185,7 +229,6 @@ const branches = [
 
         <!-- Hero Section -->
         <section class="relative bg-gradient-to-b from-emerald-950 via-slate-900 to-slate-900 text-white pt-16 pb-24 overflow-hidden">
-            <!-- Patrón de fondo brillante -->
             <div class="absolute inset-0 bg-[radial-gradient(#2e8b57_1px,transparent_1px)] [background-size:24px_24px] opacity-20 pointer-events-none"></div>
             <div class="absolute top-10 right-1/4 w-96 h-96 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
             <div class="absolute bottom-0 left-10 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -194,7 +237,7 @@ const branches = [
                 <div class="max-w-3xl">
                     <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold mb-6">
                         <span class="flex h-2 w-2 rounded-full bg-[#2e8b57] animate-ping"></span>
-                        Matrículas Abiertas 2025 - 2026 | Turnos Mañana, Tarde y Noche
+                        Matrículas Abiertas | Turnos Mañana, Tarde y Noche
                     </div>
 
                     <h1 class="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.1] text-white">
@@ -203,8 +246,8 @@ const branches = [
 
                     <p class="mt-6 text-lg sm:text-xl text-slate-300 leading-relaxed">
                         Aprende con metodología 100% práctica orientada a la rápida inserción laboral. Obtén tu
-                        <strong class="text-white font-semibold">Título Oficial a Nombre de la Nación</strong> en nuestras sedes de
-                        <strong class="text-emerald-300 font-semibold">Comas y Puente Piedra</strong>.
+                        <strong class="text-white font-semibold">Título Oficial a Nombre de la Nación</strong> en
+                        <strong class="text-emerald-300 font-semibold">{{ branchNamesSummary }}</strong>.
                     </p>
 
                     <div class="mt-10 flex flex-wrap items-center gap-4">
@@ -216,7 +259,7 @@ const branches = [
                         </a>
 
                         <Link
-                            href="/login"
+                            :href="isStaff ? '/admin' : '/login'"
                             class="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-base font-semibold border border-white/10 backdrop-blur-xs transition"
                         >
                             <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -226,23 +269,29 @@ const branches = [
                         </Link>
                     </div>
 
-                    <!-- Estadísticas Rápidas -->
+                    <!-- Estadísticas Rápidas Dinámicas -->
                     <div class="mt-14 grid grid-cols-2 sm:grid-cols-4 gap-6 pt-8 border-t border-slate-800">
                         <div>
-                            <div class="text-3xl font-black text-white">+15 Años</div>
-                            <div class="text-xs text-slate-400 mt-1">Formando especialistas</div>
+                            <div class="text-3xl font-black text-white">
+                                {{ isLoadingCatalog ? '—' : careers.length }}
+                            </div>
+                            <div class="text-xs text-slate-400 mt-1">Carreras técnicas</div>
                         </div>
                         <div>
-                            <div class="text-3xl font-black text-emerald-400">100% Oficial</div>
-                            <div class="text-xs text-slate-400 mt-1">Certificado MINEDU</div>
+                            <div class="text-3xl font-black text-emerald-400">
+                                {{ isLoadingCatalog ? '—' : workshops.length }}
+                            </div>
+                            <div class="text-xs text-slate-400 mt-1">Talleres libres</div>
                         </div>
                         <div>
-                            <div class="text-3xl font-black text-white">2 Sedes</div>
-                            <div class="text-xs text-slate-400 mt-1">Comas y Puente Piedra</div>
+                            <div class="text-3xl font-black text-white">
+                                {{ isLoadingCatalog ? '—' : `${branches.length} ${branches.length === 1 ? 'Sede' : 'Sedes'}` }}
+                            </div>
+                            <div class="text-xs text-slate-400 mt-1 truncate">{{ branchNamesSummary }}</div>
                         </div>
                         <div>
-                            <div class="text-3xl font-black text-amber-400">90%</div>
-                            <div class="text-xs text-slate-400 mt-1">Inserción laboral</div>
+                            <div class="text-3xl font-black text-amber-400">100%</div>
+                            <div class="text-xs text-slate-400 mt-1">Certificación MINEDU</div>
                         </div>
                     </div>
                 </div>
@@ -264,61 +313,96 @@ const branches = [
                     </p>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                <div v-if="isLoadingCatalog" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                     <div
-                        v-for="career in careers"
-                        :key="career.title"
+                        v-for="n in 3"
+                        :key="n"
+                        class="h-72 rounded-2xl border border-slate-200 bg-slate-50 animate-pulse"
+                    ></div>
+                </div>
+
+                <div
+                    v-else-if="catalogError"
+                    class="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center text-sm text-amber-900"
+                >
+                    No se pudo cargar el catálogo académico en este momento.
+                    <button
+                        type="button"
+                        @click="loadCatalog"
+                        class="ml-2 font-bold underline cursor-pointer"
+                    >
+                        Reintentar
+                    </button>
+                </div>
+
+                <div
+                    v-else-if="careers.length === 0"
+                    class="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500"
+                >
+                    Próximamente publicaremos nuestras carreras técnicas disponibles.
+                </div>
+
+                <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    <div
+                        v-for="(career, idx) in careers"
+                        :key="career.id"
                         class="group relative bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-xl hover:border-emerald-500/40 transition-all duration-300 flex flex-col overflow-hidden"
                     >
                         <!-- Franja Superior de Color -->
-                        <div class="h-3 w-full bg-gradient-to-r" :class="career.color"></div>
+                        <div class="h-3 w-full bg-gradient-to-r" :class="getCareerGradient(idx)"></div>
 
                         <div class="p-6 sm:p-7 flex-1 flex flex-col justify-between">
                             <div>
                                 <div class="flex items-center justify-between gap-2 mb-3">
-                                    <span class="text-xs font-semibold text-slate-500">{{ career.category }}</span>
+                                    <span class="text-xs font-semibold text-slate-500">Carrera Técnica</span>
                                     <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                        {{ career.badge }}
+                                        Certificación MINEDU
                                     </span>
                                 </div>
 
                                 <h3 class="text-xl font-black text-slate-900 group-hover:text-[#2e8b57] transition-colors">
-                                    {{ career.title }}
+                                    {{ career.name }}
                                 </h3>
 
                                 <div class="mt-2 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
                                     <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
-                                    <span>Duración: {{ career.duration }}</span>
+                                    <span>Duración: {{ formatWeeks(career.duration_in_weeks) }}</span>
                                 </div>
 
-                                <p class="mt-4 text-sm text-slate-600 leading-relaxed">
+                                <p v-if="career.description" class="mt-4 text-sm text-slate-600 leading-relaxed">
                                     {{ career.description }}
                                 </p>
 
-                                <div class="mt-5 pt-5 border-t border-slate-100">
-                                    <div class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Competencias clave:</div>
+                                <div v-if="career.modules.length > 0" class="mt-5 pt-5 border-t border-slate-100">
+                                    <div class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Módulos formativos:</div>
                                     <ul class="space-y-1.5">
                                         <li
-                                            v-for="feature in career.features"
-                                            :key="feature"
+                                            v-for="mod in career.modules"
+                                            :key="mod.id"
                                             class="text-xs text-slate-600 flex items-center gap-2"
                                         >
                                             <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                                             </svg>
-                                            <span>{{ feature }}</span>
+                                            <span>{{ mod.name }}</span>
                                         </li>
                                     </ul>
                                 </div>
                             </div>
 
-                            <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-                                <span class="text-xs text-slate-500 font-medium">Sedes Comas & Puente Piedra</span>
+                            <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                                <span class="text-xs text-slate-500 font-medium truncate">
+                                    {{
+                                        career.branches.length > 0
+                                            ? career.branches.map((b) => b.name).join(' · ')
+                                            : 'Consultar sedes'
+                                    }}
+                                </span>
                                 <a
                                     href="#sedes"
-                                    class="text-xs font-bold text-[#2e8b57] hover:text-[#267347] inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform"
+                                    class="shrink-0 text-xs font-bold text-[#2e8b57] hover:text-[#267347] inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform"
                                 >
                                     <span>Consultar vacante</span>
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -344,7 +428,7 @@ const branches = [
                             Cursos Cortos y Talleres de Especialización
                         </h2>
                         <p class="mt-2 text-sm text-slate-600 max-w-2xl">
-                            Aprende habilidades puntuales y actualizadas para emprender tu propio negocio o potenciar tu CV en 2 a 3 meses.
+                            Aprende habilidades puntuales y actualizadas para emprender tu propio negocio o potenciar tu CV.
                         </p>
                     </div>
                     <div class="mt-4 md:mt-0">
@@ -352,15 +436,30 @@ const branches = [
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div v-if="isLoadingCatalog" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div
+                        v-for="n in 4"
+                        :key="n"
+                        class="h-32 rounded-xl bg-white border border-slate-200 animate-pulse"
+                    ></div>
+                </div>
+
+                <div
+                    v-else-if="workshops.length === 0"
+                    class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500"
+                >
+                    Próximamente publicaremos nuestros talleres libres disponibles.
+                </div>
+
+                <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div
                         v-for="w in workshops"
-                        :key="w.name"
+                        :key="w.id"
                         class="p-5 rounded-xl bg-white border border-slate-200 shadow-xs hover:border-emerald-500 hover:shadow-md transition group"
                     >
                         <div class="flex items-center justify-between">
                             <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                                {{ w.duration }}
+                                {{ formatWeeks(w.duration_in_weeks) }}
                             </span>
                             <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
                         </div>
@@ -368,7 +467,7 @@ const branches = [
                             {{ w.name }}
                         </h3>
                         <p class="text-xs text-slate-500 mt-1">
-                            Clases 100% prácticas en talleres acondicionados.
+                            {{ w.description || 'Clases 100% prácticas en talleres acondicionados.' }}
                         </p>
                     </div>
                 </div>
@@ -383,17 +482,32 @@ const branches = [
                         Ubicaciones Estratégicas
                     </span>
                     <h2 class="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mt-3">
-                        Nuestras Sedes en Lima Norte
+                        Nuestras Sedes Oficiales
                     </h2>
                     <p class="mt-3 text-sm text-slate-600">
                         Instalaciones equipadas con talleres modernos, fácil acceso y seguridad para nuestros estudiantes.
                     </p>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div v-if="isLoadingCatalog" class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div
+                        v-for="n in 2"
+                        :key="n"
+                        class="h-56 rounded-2xl bg-slate-50 border border-slate-200 animate-pulse"
+                    ></div>
+                </div>
+
+                <div
+                    v-else-if="branches.length === 0"
+                    class="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500"
+                >
+                    No hay sedes activas registradas actualmente.
+                </div>
+
+                <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div
                         v-for="branch in branches"
-                        :key="branch.name"
+                        :key="branch.id"
                         class="p-8 rounded-2xl bg-gradient-to-br from-slate-50 to-emerald-50/30 border border-slate-200 shadow-sm relative overflow-hidden"
                     >
                         <div class="flex items-center gap-3 mb-4">
@@ -404,12 +518,12 @@ const branches = [
                             </div>
                             <div>
                                 <h3 class="text-xl font-black text-slate-900">{{ branch.name }}</h3>
-                                <p class="text-xs text-emerald-700 font-semibold">{{ branch.reference }}</p>
+                                <p class="text-xs text-emerald-700 font-semibold font-mono">Código: {{ branch.code }}</p>
                             </div>
                         </div>
 
                         <div class="space-y-3 text-sm text-slate-600 mt-6">
-                            <div class="flex items-start gap-2.5">
+                            <div v-if="branch.address" class="flex items-start gap-2.5">
                                 <svg class="w-5 h-5 text-slate-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -417,23 +531,18 @@ const branches = [
                                 <span><strong>Dirección:</strong> {{ branch.address }}</span>
                             </div>
 
-                            <div class="flex items-start gap-2.5">
+                            <div v-if="branch.phone" class="flex items-start gap-2.5">
                                 <svg class="w-5 h-5 text-slate-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
                                 </svg>
-                                <span><strong>Teléfonos de contacto:</strong> {{ branch.phones.join(' / ') }}</span>
-                            </div>
-
-                            <div class="flex items-start gap-2.5">
-                                <svg class="w-5 h-5 text-slate-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                <span><strong>Horario:</strong> {{ branch.schedule }}</span>
+                                <span><strong>Teléfono de contacto:</strong> {{ branch.phone }}</span>
                             </div>
                         </div>
 
                         <div class="mt-6 pt-4 border-t border-slate-200 text-xs text-slate-500 font-medium">
-                            {{ branch.highlights }}
+                            {{ branch.classrooms_count }}
+                            {{ branch.classrooms_count === 1 ? 'ambiente acondicionado' : 'ambientes acondicionados' }}
+                            para formación práctica.
                         </div>
                     </div>
                 </div>
@@ -461,13 +570,13 @@ const branches = [
 
                     <div class="shrink-0 flex flex-col sm:flex-row gap-4 w-full lg:w-auto">
                         <Link
-                            href="/login"
+                            :href="isStaff ? '/admin' : '/login'"
                             class="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl bg-[#2e8b57] hover:bg-[#267347] text-white font-bold text-base shadow-xl shadow-emerald-950 transition active:scale-95"
                         >
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
                             </svg>
-                            <span>Iniciar Sesión en el Panel (/login)</span>
+                            <span>{{ isStaff ? 'Ir al Panel Administrativo' : 'Iniciar Sesión en el Panel' }}</span>
                         </Link>
                     </div>
                 </div>
@@ -496,16 +605,20 @@ const branches = [
                             <li><a href="#carreras" class="hover:text-emerald-400 transition-colors">Carreras Técnicas</a></li>
                             <li><a href="#talleres" class="hover:text-emerald-400 transition-colors">Talleres Cortos</a></li>
                             <li><a href="#sedes" class="hover:text-emerald-400 transition-colors">Sedes y Horarios</a></li>
-                            <li><Link href="/login" class="text-emerald-400 font-semibold hover:underline">Acceso Administrativo (/login)</Link></li>
+                            <li>
+                                <Link :href="isStaff ? '/admin' : '/login'" class="text-emerald-400 font-semibold hover:underline">
+                                    {{ isStaff ? 'Panel Administrativo' : 'Acceso Administrativo' }}
+                                </Link>
+                            </li>
                         </ul>
                     </div>
 
                     <div>
                         <h4 class="font-bold text-white text-sm mb-3">Atención y Sedes</h4>
                         <ul class="space-y-2">
-                            <li>Sede Comas: Av. Túpac Amaru 3850</li>
-                            <li>Sede Puente Piedra: Jr. Ricardo Palma 241</li>
-                            <li>Horario: Lun - Sáb 8:00am a 8:00pm</li>
+                            <li v-for="branch in branches" :key="branch.id">
+                                {{ branch.name }}<span v-if="branch.address">: {{ branch.address }}</span>
+                            </li>
                             <li>MINEDU / DRELM / UGEL 04</li>
                         </ul>
                     </div>
@@ -514,7 +627,9 @@ const branches = [
                 <div class="pt-8 flex flex-col sm:flex-row justify-between items-center gap-4 text-slate-500">
                     <p>&copy; {{ new Date().getFullYear() }} CETPRO IISEP. Todos los derechos reservados.</p>
                     <div class="flex items-center gap-6">
-                        <Link href="/login" class="hover:text-slate-300">Intranet Docente y Administrativa</Link>
+                        <Link :href="isStaff ? '/admin' : '/login'" class="hover:text-slate-300">
+                            Intranet Docente y Administrativa
+                        </Link>
                     </div>
                 </div>
             </div>

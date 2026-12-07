@@ -18,8 +18,14 @@ use App\Http\Controllers\Api\Admin\TeacherController;
 use App\Http\Controllers\Api\Admin\WorkshopController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\PublicCatalogController;
 use App\Http\Controllers\Api\SummaryKpiController;
 use Illuminate\Support\Facades\Route;
+
+// Catálogo público de oferta académica para la landing (solo lectura, sin datos personales)
+Route::get('/catalogo', PublicCatalogController::class)
+    ->middleware('throttle:60,1')
+    ->name('api.catalog');
 
 // Autenticación API JSON (preparada para migrar a Sanctum sin cambiar el contrato)
 Route::prefix('auth')->name('api.auth.')->group(function (): void {

@@ -1,6 +1,6 @@
 # Árbol de Endpoints — CETPRO IISEP
 
-> **Leyenda:** 🟢 OK | 🟡 **MEJORA / PENDIENTE MENOR** | 🔵 **RUTA / MÓDULO PENDIENTE**
+> **Leyenda:** 🟢 OK | 🔵 **PENDIENTE / PRÓXIMA FASE**
 
 ---
 
@@ -13,8 +13,7 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 │
 ├── 📁 / (Público y Salud)
 │   ├── GET  /up                                     🟢 [Público] Healthcheck nativo de Laravel (Docker/Nginx).
-│   └── GET  /                                       🟡 [Público] Landing pública (Welcome.vue).
-│       └── ⚠️ Aún usa datos de carreras/talleres/sedes hardcodeados en el componente (pendiente API pública `/api/catalogo`).
+│   └── GET  /                                       🟢 [Público] Landing pública (Welcome.vue, consume `GET /api/catalogo`; enlace `/admin` visible solo para staff).
 │
 ├── 📁 /login (Shell de Autenticación — AuthenticatedSessionController@create)
 │   └── GET  /login                                  🟢 [guest] Renderiza el shell Inertia `Auth/Login` (consume `POST /api/auth/login`; sin credenciales demo).
@@ -36,7 +35,10 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, `404`, `422`, `500` sin cabecera `Accept: application/json`) y están listos para cambiar de `auth` (sesión web) a `auth:sanctum` en 1 línea.
 
 ```text
-🔌 API REST JSON (routes/api.php — 76 endpoints activos)
+🔌 API REST JSON (routes/api.php — 77 endpoints activos)
+│
+├── 📁 /api/catalogo (Catálogo Público — Api\PublicCatalogController + PublicCatalogResource)
+│   └── GET  /api/catalogo                           🟢 [público + throttle:60,1] Oferta pública de solo lectura (`{ branches, careers, workshops }` con módulos ordenados, sedes activas y conteo de ambientes; sin datos personales).
 │
 ├── 📁 /api/auth (Autenticación — Api\AuthController + ProfileResource)
 │   ├── POST /api/auth/login                         🟢 [público + throttle:20,1 + RateLimiter 5/min] Inicia sesión por `username` o `email`, regenera sesión y devuelve `{ message, redirect_to, user: ProfileResource }`. `422` credenciales inválidas / `429` límite excedido.
@@ -156,7 +158,6 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 🚧 PENDIENTES CONOCIDOS
 │
 ├── 🔵 Tokens API (Sanctum): cambiar `auth` → `auth:sanctum` si el frontend pasa a dominio/app independiente (los endpoints `/api/auth/login` y `/api/auth/logout` ya existen).
-├── 🔵 Catálogo Público: GET /api/catalogo para alimentar Welcome.vue desde PostgreSQL en lugar de datos estáticos.
 ├── 🔵 Vistas Frontend con API ya lista: Docentes, Staff, Carreras de Estudiantes, Mi Perfil (/api/perfil) y panel de Sedes Inactivas.
 └── 🔵 Portales por rol: /docente/* (mis cursos y asistencia) y /estudiante/* (horarios, notas y asistencias).
 ```
