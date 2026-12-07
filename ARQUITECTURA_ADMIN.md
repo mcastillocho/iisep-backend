@@ -1,13 +1,17 @@
 # Arquitectura del Panel Administrativo — CETPRO IISEP
 
-Este documento resume la arquitectura actual del panel administrativo tras la separación completa entre **shells de vista (Inertia/Vue)** y la **API REST JSON (`/api/*`)**.
+Este documento resume la arquitectura actual del backend y panel administrativo tras la separación entre **shells de vista (Inertia/Vue)** y la **API REST JSON (`/api/*`)** estructurada en cuatro capas limpias.
 
 ---
 
-## 1. Separación de Responsabilidades
+## 1. Separación de Responsabilidades (4 Capas en API)
 
 - **`routes/web.php` + `AdminPageController`:** únicamente autentica (`auth + staff`), valida el alcance de sede en `/admin/sedes/{branch}` y renderiza el shell Inertia correspondiente sin consultar catálogos de base de datos.
-- **`routes/api.php` + `App\Http\Controllers\Api\*`:** concentra el 100% de las lecturas, escrituras, validaciones, transacciones, control de roles y respuestas JSON (`ForceJsonResponse` + `JsonResource`).
+- **`routes/api.php` + `ForceJsonResponse`:** expone la API REST JSON (`/api/auth/*`, `/api/catalogo`, `/api/perfil/*`, `/api/admin/*`) lista para paneles web y futuros clientes SPA/móviles.
+- **Capa 1 — `App\Http\Requests\Api\Admin\*` (`FormRequest`):** valida formato/tipos de entrada HTTP (`rules()`, `messages()`) y verifica autorización por rol/sede (`authorize()`) antes de validar, garantizando `403` antes que `422`.
+- **Capa 2 — `App\Http\Controllers\Api\*` (Controladores finos):** reciben la petición HTTP, aplican filtros/paginación de consulta (`index`/`show`), delegan escrituras e invariantes al servicio y devuelven respuestas JSON con `JsonResource`.
+- **Capa 3 — `App\Services\*` (Servicios de dominio):** concentran invariantes de negocio (`ValidationException`), transacciones multi-tabla (`DB::transaction()`), cálculos de horarios/cupos/estados y reglas reutilizables entre distintos portales (admin, docente, estudiante/apoderado).
+- **Capa 4 — `App\Http\Resources\*` (`JsonResource`):** serializan el contrato JSON estable para cada recurso y contexto de pantalla.
 - **`resources/js/lib/api.ts`:** cliente HTTP tipado (`api.get/post/put/patch/delete`) con envío automático de `Accept: application/json` y `X-XSRF-TOKEN`, manejo uniforme de errores (`ApiError`, `getApiErrorMessage`) y composable reactivo `useApiForm`.
 
 ---
@@ -28,17 +32,38 @@ app/
 │   │   ├── Admin/
 │   │   │   └── AdminPageController.php    # Shells Inertia (/admin, /admin/sedes, /admin/oferta-academica, /admin/matriculas, /admin/asistencias)
 │   │   ├── Api/
+│   │   │   ├── AuthController.php         # /api/auth/login y /api/auth/logout
 │   │   │   ├── ProfileController.php      # /api/perfil y /api/perfil/password
+│   │   │   ├── PublicCatalogController.php# /api/catalogo
 │   │   │   ├── SummaryKpiController.php   # /api/admin/kpi
-│   │   │   └── Admin/                     # 12 controladores REST CRUD completos
+│   │   │   └── Admin/                     # 14 controladores REST (12 CRUD + 2 contextos de pantalla)
 │   │   └── Auth/
 │   │       └── AuthenticatedSessionController.php
 │   ├── Middleware/
 │   │   ├── ForceJsonResponse.php          # Garantiza respuestas JSON en /api/*
 │   │   └── HandleInertiaRequests.php
+│   ├── Requests/
+│   │   └── Api/Admin/
+│   │       ├── Attendance/                # StoreAttendanceRequest, StoreAttendanceRosterRequest, UpdateAttendanceRequest
+│   │       ├── Enrollment/                # StoreEnrollmentRequest, UpdateEnrollmentStatusRequest
+│   │       ├── ScheduledCourse/           # StoreScheduledCourseRequest, UpdateScheduledCourseRequest
+│   │       ├── Staff/                     # StoreStaffRequest, UpdateStaffRequest
+│   │       ├── Student/                   # StoreStudentRequest, UpdateStudentRequest
+│   │       ├── StudentCareer/             # StoreStudentCareerRequest, UpdateStudentCareerRequest
+│   │       └── Teacher/                   # StoreTeacherRequest, UpdateTeacherRequest
 │   └── Resources/
 │       ├── ProfileResource.php
-│       └── Admin/                         # 14 JsonResources tipados
+│       ├── PublicCatalogResource.php
+│       └── Admin/                         # 16 JsonResources tipados (incluyendo AcademicOfferContextResource y EnrollmentContextResource)
+└── Services/
+    ├── AttendanceService.php              # Cálculo de sesiones, registro individual/masivo y métricas
+    ├── EnrollmentService.php              # Inscripciones, cupos, resolución de alumno/carrera/apoderado y estados
+    ├── ScheduledCourseService.php         # Apertura de cursos, cálculo de fechas y validación de cruces aula/docente
+    ├── StaffService.php                   # Altas/vinculación de personal, protección anti-lockout y reactivación
+    ├── StudentCareerProgressService.php   # Progreso de expediente de carrera y transiciones de estado
+    ├── StudentService.php                 # Alcance anti-IDOR por sede, alta/edición/baja de estudiantes
+    ├── TeacherService.php                 # Altas/vinculación de docentes, anti-escalamiento y reactivación
+    └── UserAccountService.php             # Helpers transversales de cuentas, usernames únicos y apoderados
 
 resources/js/
 ├── lib/
@@ -61,9 +86,8 @@ resources/js/
     └── SedesAulas.vue                     # /admin/sedes y /admin/sedes/{branch}
 
 tests/Feature/
-├── Admin/                                 # 13 suites Pest para /api/admin/*
-├── Api/
-│   └── ProfileTest.php                    # Suite Pest para /api/perfil/*
+├── Admin/                                 # 15 suites Pest para /api/admin/*
+├── Api/                                   # AuthTest, ProfileTest y PublicCatalogTest
 └── Web/Admin/
     └── AdminPagesTest.php                 # Suite Pest para shells Inertia y acceso auth+staff
 ```
@@ -72,7 +96,8 @@ tests/Feature/
 
 ## 3. Convenciones Clave
 
-1. **Sin consultas directas en Web:** las páginas Vue bajo `resources/js/pages/Admin/` cargan sus datos en `onMounted()` desde `/api/admin/*` y recargan tras cada mutación mediante eventos `@refresh`.
+1. **Sin consultas directas en Web:** las páginas Vue bajo `resources/js/pages/Admin/` cargan sus datos en `onMounted()` desde `/api/admin/*` (usando endpoints agregadores de contexto cuando una pantalla necesita varios catálogos) y recargan tras cada mutación mediante eventos `@refresh`.
 2. **Aislamiento de sedes (`branch_id`):** el personal con `branch_id != null` solo ve y opera datos de su sede tanto en los shells Web como en cada endpoint de `/api/admin/*` (protección anti-IDOR con `403`).
-3. **Preparado para Sanctum / SPA independiente:** `routes/api.php` opera actualmente con sesión cookie (`auth`), permitiendo migrar a `auth:sanctum` cambiando solo el middleware de grupo y los headers en `resources/js/lib/api.ts`.
-4. **Reglas de negocio en BD (PostgreSQL):** índices únicos parciales (`WHERE deleted_at IS NULL`) para bajas lógicas y reactivaciones limpias, zona horaria institucional `America/Lima` y operaciones multi-tabla siempre dentro de `DB::transaction()`.
+3. **Servicios agnósticos del rol/ruta:** toda lógica de negocio vive en `app/Services/*` y recibe datos ya validados, permitiendo reutilizar las mismas reglas desde futuros paneles `/api/docente/*` y `/api/mi/*` sin duplicar código ni exponer rutas de `/api/admin/*`.
+4. **Preparado para Sanctum / SPA independiente:** `routes/api.php` opera actualmente con sesión cookie (`auth`), permitiendo migrar a `auth:sanctum` cambiando solo el middleware de grupo y los headers en `resources/js/lib/api.ts`.
+5. **Reglas de negocio en BD (PostgreSQL):** índices únicos parciales (`WHERE deleted_at IS NULL`) para bajas lógicas y reactivaciones limpias, zona horaria institucional `America/Lima` y operaciones multi-tabla siempre dentro de `DB::transaction()`.

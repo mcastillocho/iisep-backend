@@ -4,27 +4,24 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Enums\DocumentType;
 use App\Enums\EnrollmentStatus;
-use App\Enums\StudentCareerStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Admin\Student\StoreStudentRequest;
+use App\Http\Requests\Api\Admin\Student\UpdateStudentRequest;
 use App\Http\Resources\Admin\StudentResource;
 use App\Models\Staff;
 use App\Models\Student;
 use App\Models\User;
-use App\Services\UserAccountService;
+use App\Services\StudentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class StudentController extends Controller
 {
     public function __construct(
-        private readonly UserAccountService $userAccounts,
+        private readonly StudentService $studentService,
     ) {}
 
     /**
@@ -175,7 +172,7 @@ class StudentController extends Controller
     {
         $staff = $this->requireStaff($request);
         abort_if(
-            ! $this->canAccessStudent($staff, $student),
+            ! $this->studentService->canAccessStudent($staff, $student),
             403,
             'No tienes permisos para consultar alumnos exclusivos de otra sede.'
         );
@@ -208,85 +205,12 @@ class StudentController extends Controller
     /**
      * Registra un estudiante y apoderado opcional en transacción (Nivel 2+: Secre/Coord/Admin).
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreStudentRequest $request): JsonResponse
     {
-        $this->requireStudentWriter($request);
-        $todayInPeru = Carbon::now('America/Lima')->toDateString();
-        $documentTypeInput = (string) ($request->input('document_type') ?: DocumentType::DNI->value);
-
-        $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:100'],
-            'paternal_surname' => ['required', 'string', 'max:100'],
-            'maternal_surname' => ['nullable', 'string', 'max:100'],
-            'document_type' => ['nullable', Rule::enum(DocumentType::class)],
-            'document' => [
-                'required',
-                'string',
-                $documentTypeInput === DocumentType::DNI->value ? 'regex:/^\d{8}$/' : 'max:20',
-            ],
-            'birth_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$todayInPeru],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'has_guardian' => ['nullable', 'boolean'],
-            'guardian_document' => ['nullable', 'string', 'max:20'],
-            'guardian_first_name' => ['nullable', 'string', 'max:100'],
-            'guardian_paternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_maternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_phone' => ['nullable', 'string', 'max:30'],
-            'guardian_email' => ['nullable', 'email', 'max:255'],
-        ]);
-
-        $documentType = DocumentType::from($documentTypeInput);
-        $cleanDoc = trim((string) $validated['document']);
-
-        $existingUser = User::withTrashed()
-            ->where('document_type', $documentType->value)
-            ->where('document', $cleanDoc)
-            ->first();
-
-        if ($existingUser !== null) {
-            if ($existingUser->trashed()) {
-                throw ValidationException::withMessages([
-                    'document' => 'Existe una cuenta desactivada con este documento.',
-                ]);
-            }
-
-            if (Student::withTrashed()->where('user_id', $existingUser->id)->exists()) {
-                throw ValidationException::withMessages([
-                    'document' => 'Ya existe un estudiante registrado con este documento.',
-                ]);
-            }
-        }
-
-        $guardianDoc = $this->userAccounts->prevalidateGuardian($validated, $cleanDoc);
-
-        /** @var Student $student */
-        $student = DB::transaction(function () use ($existingUser, $validated, $documentType, $cleanDoc, $guardianDoc): Student {
-            $user = $existingUser ?? User::query()->create([
-                'first_name' => trim((string) $validated['first_name']),
-                'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
-                'document_type' => $documentType,
-                'document' => $cleanDoc,
-                'birth_date' => $validated['birth_date'] ?? null,
-                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
-                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
-                'username' => $this->userAccounts->generateUniqueUsername('est_'.strtolower($cleanDoc)),
-                'password' => $cleanDoc,
-            ]);
-
-            $guardianId = $this->userAccounts->resolveOrCreateGuardianId($guardianDoc, $validated);
-
-            return Student::query()->create([
-                'user_id' => $user->id,
-                'guardian_id' => $guardianId,
-            ]);
-        });
-
-        $student->load([
-            'user:id,first_name,paternal_surname,maternal_surname,document_type,document,birth_date,email,phone,username',
-            'guardian:id,first_name,paternal_surname,maternal_surname,document,phone,email',
-        ])->loadCount('enrollments');
+        $student = $this->studentService->createStudent(
+            $request->validated(),
+            $request->resolvedDocumentType(),
+        );
 
         return response()->json([
             'message' => 'Estudiante registrado correctamente.',
@@ -297,179 +221,43 @@ class StudentController extends Controller
     /**
      * Edita datos de un estudiante y apoderado (Nivel 2+ + anti-IDOR por sede).
      */
-    public function update(Request $request, Student $student): JsonResponse
+    public function update(UpdateStudentRequest $request, Student $student): JsonResponse
     {
-        $staff = $this->requireStudentWriter($request);
-        abort_if(
-            ! $this->canAccessStudent($staff, $student),
-            403,
-            'No tienes permisos para modificar alumnos exclusivos de otra sede.'
+        $updated = $this->studentService->updateStudent(
+            $student,
+            $request->validated(),
+            $request->resolvedDocumentType(),
         );
-
-        $user = $student->user;
-        abort_if($user === null, 404);
-
-        $todayInPeru = Carbon::now('America/Lima')->toDateString();
-        $documentTypeInput = (string) ($request->input('document_type') ?: $user->document_type->value);
-
-        $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:100'],
-            'paternal_surname' => ['required', 'string', 'max:100'],
-            'maternal_surname' => ['nullable', 'string', 'max:100'],
-            'document_type' => ['nullable', Rule::enum(DocumentType::class)],
-            'document' => [
-                'required',
-                'string',
-                $documentTypeInput === DocumentType::DNI->value ? 'regex:/^\d{8}$/' : 'max:20',
-            ],
-            'birth_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$todayInPeru],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'has_guardian' => ['nullable', 'boolean'],
-            'guardian_document' => ['nullable', 'string', 'max:20'],
-            'guardian_first_name' => ['nullable', 'string', 'max:100'],
-            'guardian_paternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_maternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_phone' => ['nullable', 'string', 'max:30'],
-            'guardian_email' => ['nullable', 'email', 'max:255'],
-        ]);
-
-        $documentType = DocumentType::from($documentTypeInput);
-        $cleanDoc = trim((string) $validated['document']);
-
-        $documentTaken = User::withTrashed()
-            ->where('document_type', $documentType->value)
-            ->where('document', $cleanDoc)
-            ->where('id', '!=', $user->id)
-            ->exists();
-
-        if ($documentTaken) {
-            throw ValidationException::withMessages([
-                'document' => 'Ya existe otro usuario registrado con este tipo y número de documento.',
-            ]);
-        }
-
-        $hasGuardianFlag = array_key_exists('has_guardian', $validated);
-        $guardianDoc = $this->userAccounts->prevalidateGuardian($validated, $cleanDoc);
-
-        $newUsername = $user->username;
-        if ($user->username === 'est_'.strtolower($user->document) && $cleanDoc !== $user->document) {
-            $candidate = 'est_'.strtolower($cleanDoc);
-            if (! User::withTrashed()->where('username', $candidate)->where('id', '!=', $user->id)->exists()) {
-                $newUsername = $candidate;
-            }
-        }
-
-        DB::transaction(function () use ($user, $student, $validated, $documentType, $cleanDoc, $newUsername, $hasGuardianFlag, $guardianDoc): void {
-            $user->update([
-                'first_name' => trim((string) $validated['first_name']),
-                'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
-                'document_type' => $documentType,
-                'document' => $cleanDoc,
-                'birth_date' => $validated['birth_date'] ?? null,
-                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
-                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
-                'username' => $newUsername,
-            ]);
-
-            if ($hasGuardianFlag) {
-                $guardianId = $guardianDoc !== null
-                    ? $this->userAccounts->resolveOrCreateGuardianId($guardianDoc, $validated)
-                    : null;
-                $student->update(['guardian_id' => $guardianId]);
-            }
-        });
-
-        $student->load([
-            'user:id,first_name,paternal_surname,maternal_surname,document_type,document,birth_date,email,phone,username',
-            'guardian:id,first_name,paternal_surname,maternal_surname,document,phone,email',
-        ])->loadCount('enrollments');
 
         return response()->json([
             'message' => 'Estudiante actualizado correctamente.',
-            'data' => (new StudentResource($student))->resolve($request),
+            'data' => (new StudentResource($updated))->resolve($request),
         ]);
     }
 
     /**
      * Da de baja lógica únicamente el perfil Student (Coord en su sede o Admin General).
-     * Bloquea si tiene matrículas vigentes o expedientes de carrera activos/en reserva.
      */
     public function destroy(Request $request, Student $student): JsonResponse
     {
         $staff = $this->requireStaff($request);
         abort_if(
-            ! $staff->isAdmin() && (! $staff->isCoordinador() || ! $this->canAccessStudent($staff, $student)),
+            ! $staff->isAdmin() && (! $staff->isCoordinador() || ! $this->studentService->canAccessStudent($staff, $student)),
             403,
             'Solo Coordinación de la sede o Dirección General pueden dar de baja estudiantes.'
         );
 
-        $hasActiveEnrollments = $student->enrollments()
-            ->whereIn('status', [EnrollmentStatus::ACTIVO->value, EnrollmentStatus::PREINSCRITO->value])
-            ->exists();
-
-        if ($hasActiveEnrollments) {
-            throw ValidationException::withMessages([
-                'student' => 'No se puede dar de baja al estudiante porque tiene matrículas activas o preinscritas.',
-            ]);
-        }
-
-        $hasActiveCareers = $student->studentCareers()
-            ->whereIn('status', [StudentCareerStatus::ACTIVO->value, StudentCareerStatus::EN_RESERVA->value])
-            ->exists();
-
-        if ($hasActiveCareers) {
-            throw ValidationException::withMessages([
-                'student' => 'No se puede dar de baja al estudiante porque tiene expedientes de carrera vigentes o en reserva.',
-            ]);
-        }
-
-        $student->delete();
+        $this->studentService->deactivateStudent($student);
 
         return response()->json([
             'message' => 'Estudiante dado de baja correctamente.',
         ]);
     }
 
-    private function canAccessStudent(Staff $staff, Student $student): bool
-    {
-        if ($staff->isAdmin()) {
-            return true;
-        }
-
-        if ($staff->branch_id === null) {
-            return false;
-        }
-
-        $hasBranchRecord = $student->enrollments()
-            ->whereHas('scheduledCourse', fn (Builder $q) => $q->withTrashed()->where('branch_id', $staff->branch_id))
-            ->exists()
-            || $student->studentCareers()->where('branch_id', $staff->branch_id)->exists();
-
-        if ($hasBranchRecord) {
-            return true;
-        }
-
-        return ! $student->enrollments()->exists() && ! $student->studentCareers()->exists();
-    }
-
     private function requireStaff(Request $request): Staff
     {
         $staff = $request->user()?->staff;
         abort_if(! $staff instanceof Staff, 403, 'Acceso restringido al personal administrativo.');
-
-        return $staff;
-    }
-
-    private function requireStudentWriter(Request $request): Staff
-    {
-        $staff = $this->requireStaff($request);
-        abort_if(
-            ! $staff->isAdmin() && ! $staff->isCoordinador() && ! $staff->isSecretaria(),
-            403,
-            'No tienes permisos para registrar o modificar estudiantes.'
-        );
 
         return $staff;
     }

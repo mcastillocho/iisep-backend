@@ -4,25 +4,22 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Enums\DocumentType;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Admin\Teacher\StoreTeacherRequest;
+use App\Http\Requests\Api\Admin\Teacher\UpdateTeacherRequest;
 use App\Http\Resources\Admin\TeacherResource;
 use App\Models\Staff;
 use App\Models\Teacher;
-use App\Models\User;
-use App\Services\UserAccountService;
+use App\Services\TeacherService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class TeacherController extends Controller
 {
     public function __construct(
-        private readonly UserAccountService $userAccounts,
+        private readonly TeacherService $teacherService,
     ) {}
 
     /**
@@ -102,10 +99,8 @@ class TeacherController extends Controller
             ]);
         }
 
-        $teachers = $query->get();
-
         return response()->json([
-            'data' => TeacherResource::collection($teachers)->resolve($request),
+            'data' => TeacherResource::collection($query->get())->resolve($request),
         ]);
     }
 
@@ -151,282 +146,54 @@ class TeacherController extends Controller
     /**
      * Registra un docente nuevo (User + Teacher) o vincula el rol docente a un User existente.
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreTeacherRequest $request): JsonResponse
     {
-        $this->requireCoordOrAdmin($request);
         $todayInPeru = Carbon::now('America/Lima')->toDateString();
+        $result = $this->teacherService->createOrLinkTeacher(
+            $request->validated(),
+            $request->resolvedDocumentType(),
+            $todayInPeru,
+        );
 
-        $documentTypeInput = (string) ($request->input('document_type') ?: DocumentType::DNI->value);
-        $rawDocument = trim((string) $request->input('document', ''));
-
-        $existingUserPreview = $rawDocument !== '' && DocumentType::tryFrom($documentTypeInput) !== null
-            ? User::withTrashed()
-                ->where('document_type', $documentTypeInput)
-                ->where('document', $rawDocument)
-                ->first()
-            : null;
-
-        $isNewUser = $existingUserPreview === null;
-
-        $validated = $request->validate([
-            'first_name' => [Rule::requiredIf($isNewUser), 'nullable', 'string', 'max:100'],
-            'paternal_surname' => [Rule::requiredIf($isNewUser), 'nullable', 'string', 'max:100'],
-            'maternal_surname' => ['nullable', 'string', 'max:100'],
-            'document_type' => ['nullable', Rule::enum(DocumentType::class)],
-            'document' => [
-                'required',
-                'string',
-                $documentTypeInput === DocumentType::DNI->value ? 'regex:/^\d{8}$/' : 'max:20',
-            ],
-            'birth_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$todayInPeru],
-            'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'specialty' => ['nullable', 'string', 'max:500'],
-            'username' => ['nullable', 'string', 'min:3', 'max:50', 'regex:/^[A-Za-z0-9._-]+$/'],
-            'password' => ['nullable', 'string', 'min:6', 'max:100'],
-        ]);
-
-        $documentType = DocumentType::from($documentTypeInput);
-        $document = trim((string) $validated['document']);
-        $specialty = $this->userAccounts->normalizeNullableString($validated['specialty'] ?? null);
-
-        $existingUser = User::withTrashed()
-            ->where('document_type', $documentType->value)
-            ->where('document', $document)
-            ->first();
-
-        if ($existingUser !== null) {
-            if ($existingUser->trashed()) {
-                throw ValidationException::withMessages([
-                    'document' => 'Existe una cuenta desactivada con este documento. Contacta a Dirección General.',
-                ]);
-            }
-
-            $existingTeacher = Teacher::withTrashed()
-                ->where('user_id', $existingUser->id)
-                ->first();
-
-            if ($existingTeacher !== null) {
-                if ($existingTeacher->trashed()) {
-                    throw ValidationException::withMessages([
-                        'document' => "Este usuario ya tuvo un perfil docente dado de baja (ID {$existingTeacher->id}). Reactívalo mediante PATCH /api/admin/docentes/{$existingTeacher->id}/reactivar.",
-                    ]);
-                }
-
-                throw ValidationException::withMessages([
-                    'document' => 'Este documento ya pertenece a un docente registrado.',
-                ]);
-            }
-
-            // Reutiliza el User existente sin sobreescribir credenciales ni identidad
-            $teacher = Teacher::query()->create([
-                'user_id' => $existingUser->id,
-                'specialty' => $specialty,
-            ]);
-
-            $this->loadTeacherDetail($teacher, $todayInPeru);
-
-            return response()->json([
-                'message' => 'Perfil docente vinculado al usuario existente correctamente.',
-                'linked_existing_user' => true,
-                'data' => (new TeacherResource($teacher))->resolve($request),
-            ], 201);
-        }
-
-        // Usuario nuevo: resolver username único y password inicial
-        $requestedUsername = $this->userAccounts->normalizeNullableString($validated['username'] ?? null);
-
-        if ($requestedUsername !== null) {
-            if (User::withTrashed()->where('username', $requestedUsername)->exists()) {
-                throw ValidationException::withMessages([
-                    'username' => 'El nombre de usuario ya está en uso.',
-                ]);
-            }
-            $username = $requestedUsername;
-        } else {
-            $username = $this->userAccounts->generateUniqueUsername('doc_'.$document);
-        }
-
-        $plainPassword = $this->userAccounts->normalizeNullableString($validated['password'] ?? null) ?? $document;
-
-        /** @var Teacher $teacher */
-        $teacher = DB::transaction(function () use (
-            $validated,
-            $documentType,
-            $document,
-            $username,
-            $plainPassword,
-            $specialty
-        ): Teacher {
-            $user = User::query()->create([
-                'first_name' => trim((string) $validated['first_name']),
-                'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
-                'document_type' => $documentType,
-                'document' => $document,
-                'birth_date' => $validated['birth_date'] ?? null,
-                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
-                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
-                'username' => $username,
-                'password' => $plainPassword,
-            ]);
-
-            return Teacher::query()->create([
-                'user_id' => $user->id,
-                'specialty' => $specialty,
-            ]);
-        });
-
-        $this->loadTeacherDetail($teacher, $todayInPeru);
+        $linked = $result['linked_existing_user'];
 
         return response()->json([
-            'message' => 'Docente registrado correctamente.',
-            'linked_existing_user' => false,
-            'data' => (new TeacherResource($teacher))->resolve($request),
+            'message' => $linked
+                ? 'Perfil docente vinculado al usuario existente correctamente.'
+                : 'Docente registrado correctamente.',
+            'linked_existing_user' => $linked,
+            'data' => (new TeacherResource($result['teacher']))->resolve($request),
         ], 201);
     }
 
     /**
      * Actualiza los datos personales, contacto y especialidad de un docente.
      */
-    public function update(Request $request, Teacher $teacher): JsonResponse
+    public function update(UpdateTeacherRequest $request, Teacher $teacher): JsonResponse
     {
-        $staff = $this->requireCoordOrAdmin($request);
         $todayInPeru = Carbon::now('America/Lima')->toDateString();
-
-        $teacher->load(['user.staff:id,user_id,branch_id,position']);
-        $user = $teacher->user;
-
-        abort_if($user === null, 404, 'El usuario asociado al docente no existe.');
-
-        // Anti-escalamiento: Coordinación no puede modificar un usuario que también es Admin General
-        if (! $staff->isAdmin() && $user->staff !== null && $user->staff->isAdmin()) {
-            abort(403, 'No tienes permisos para modificar el perfil de un Administrador General.');
-        }
-
-        $documentTypeInput = (string) ($request->input('document_type') ?: $user->document_type->value);
-
-        $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:100'],
-            'paternal_surname' => ['required', 'string', 'max:100'],
-            'maternal_surname' => ['nullable', 'string', 'max:100'],
-            'document_type' => ['nullable', Rule::enum(DocumentType::class)],
-            'document' => [
-                'required',
-                'string',
-                $documentTypeInput === DocumentType::DNI->value ? 'regex:/^\d{8}$/' : 'max:20',
-            ],
-            'birth_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$todayInPeru],
-            'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'specialty' => ['nullable', 'string', 'max:500'],
-            'username' => ['sometimes', 'nullable', 'string', 'min:3', 'max:50', 'regex:/^[A-Za-z0-9._-]+$/'],
-            'password' => ['sometimes', 'nullable', 'string', 'min:6', 'max:100'],
-        ]);
-
-        $documentType = DocumentType::from($documentTypeInput);
-        $document = trim((string) $validated['document']);
-
-        $documentTaken = User::withTrashed()
-            ->where('document_type', $documentType->value)
-            ->where('document', $document)
-            ->where('id', '!=', $user->id)
-            ->exists();
-
-        if ($documentTaken) {
-            throw ValidationException::withMessages([
-                'document' => 'Ya existe otro usuario registrado con este tipo y número de documento.',
-            ]);
-        }
-
-        $newUsername = $user->username;
-        $requestedUsername = array_key_exists('username', $validated)
-            ? $this->userAccounts->normalizeNullableString($validated['username'])
-            : null;
-
-        if ($requestedUsername !== null && $requestedUsername !== $user->username) {
-            $usernameTaken = User::withTrashed()
-                ->where('username', $requestedUsername)
-                ->where('id', '!=', $user->id)
-                ->exists();
-
-            if ($usernameTaken) {
-                throw ValidationException::withMessages([
-                    'username' => 'El nombre de usuario ya está en uso.',
-                ]);
-            }
-            $newUsername = $requestedUsername;
-        } elseif ($user->username === 'doc_'.$user->document && $document !== $user->document) {
-            $candidate = 'doc_'.$document;
-            if (! User::withTrashed()->where('username', $candidate)->where('id', '!=', $user->id)->exists()) {
-                $newUsername = $candidate;
-            }
-        }
-
-        $newPassword = array_key_exists('password', $validated)
-            ? $this->userAccounts->normalizeNullableString($validated['password'])
-            : null;
-
-        DB::transaction(function () use (
-            $user,
+        $updated = $this->teacherService->updateTeacher(
             $teacher,
-            $validated,
-            $documentType,
-            $document,
-            $newUsername,
-            $newPassword
-        ): void {
-            $userPayload = [
-                'first_name' => trim((string) $validated['first_name']),
-                'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
-                'document_type' => $documentType,
-                'document' => $document,
-                'birth_date' => $validated['birth_date'] ?? null,
-                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
-                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
-                'username' => $newUsername,
-            ];
-
-            if ($newPassword !== null) {
-                $userPayload['password'] = $newPassword;
-            }
-
-            $user->update($userPayload);
-
-            $teacher->update([
-                'specialty' => $this->userAccounts->normalizeNullableString($validated['specialty'] ?? null),
-            ]);
-        });
-
-        $this->loadTeacherDetail($teacher, $todayInPeru);
+            $request->validated(),
+            $request->resolvedDocumentType(),
+            $todayInPeru,
+        );
 
         return response()->json([
             'message' => 'Docente actualizado correctamente.',
-            'data' => (new TeacherResource($teacher))->resolve($request),
+            'data' => (new TeacherResource($updated))->resolve($request),
         ]);
     }
 
     /**
      * Da de baja lógica un perfil docente (solo Admin General).
-     * Bloquea si tiene cursos programados vigentes o futuros.
      */
     public function destroy(Request $request, Teacher $teacher): JsonResponse
     {
         $this->requireAdmin($request);
         $todayInPeru = Carbon::now('America/Lima')->toDateString();
 
-        $hasActiveCourses = $teacher->scheduledCourses()
-            ->whereDate('end_date', '>=', $todayInPeru)
-            ->exists();
-
-        if ($hasActiveCourses) {
-            throw ValidationException::withMessages([
-                'teacher' => 'No se puede dar de baja al docente porque tiene cursos programados vigentes o futuros asignados.',
-            ]);
-        }
-
-        $teacher->delete();
+        $this->teacherService->deactivateTeacher($teacher, $todayInPeru);
 
         return response()->json([
             'message' => 'Docente dado de baja correctamente.',
@@ -441,26 +208,11 @@ class TeacherController extends Controller
         $this->requireAdmin($request);
         $todayInPeru = Carbon::now('America/Lima')->toDateString();
 
-        if (! $teacher->trashed()) {
-            throw ValidationException::withMessages([
-                'teacher' => 'El docente ya se encuentra activo.',
-            ]);
-        }
-
-        $userExists = User::query()->whereKey($teacher->user_id)->exists();
-        if (! $userExists) {
-            throw ValidationException::withMessages([
-                'teacher' => 'No se puede reactivar el docente porque su cuenta de usuario base está desactivada.',
-            ]);
-        }
-
-        $teacher->restore();
-
-        $this->loadTeacherDetail($teacher, $todayInPeru);
+        $restored = $this->teacherService->restoreTeacher($teacher, $todayInPeru);
 
         return response()->json([
             'message' => 'Docente reactivado correctamente.',
-            'data' => (new TeacherResource($teacher))->resolve($request),
+            'data' => (new TeacherResource($restored))->resolve($request),
         ]);
     }
 
@@ -468,18 +220,6 @@ class TeacherController extends Controller
     {
         $staff = $request->user()?->staff;
         abort_if(! $staff instanceof Staff, 403, 'Acceso restringido al personal administrativo.');
-
-        return $staff;
-    }
-
-    private function requireCoordOrAdmin(Request $request): Staff
-    {
-        $staff = $this->requireStaff($request);
-        abort_if(
-            ! $staff->isAdmin() && ! $staff->isCoordinador(),
-            403,
-            'Solo Coordinación Académica o Dirección General pueden gestionar docentes.'
-        );
 
         return $staff;
     }
@@ -494,14 +234,5 @@ class TeacherController extends Controller
         );
 
         return $staff;
-    }
-
-    private function loadTeacherDetail(Teacher $teacher, string $todayInPeru): void
-    {
-        $teacher->load([
-            'user:id,first_name,paternal_surname,maternal_surname,document_type,document,birth_date,email,phone,username',
-        ])->loadCount([
-            'scheduledCourses' => fn (Builder $q) => $q->whereDate('end_date', '>=', $todayInPeru),
-        ]);
     }
 }
