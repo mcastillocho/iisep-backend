@@ -11,6 +11,7 @@ use App\Http\Resources\Admin\StaffResource;
 use App\Models\Branch;
 use App\Models\Staff;
 use App\Models\User;
+use App\Services\UserAccountService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,10 @@ use Illuminate\Validation\ValidationException;
 
 class StaffController extends Controller
 {
+    public function __construct(
+        private readonly UserAccountService $userAccounts,
+    ) {}
+
     /**
      * Lista el personal administrativo (exclusivo Admin General) con filtros y paginación opcional.
      */
@@ -226,7 +231,7 @@ class StaffController extends Controller
             ], 201);
         }
 
-        $requestedUsername = $this->normalizeNullableString($validated['username'] ?? null);
+        $requestedUsername = $this->userAccounts->normalizeNullableString($validated['username'] ?? null);
 
         if ($requestedUsername !== null) {
             if (User::withTrashed()->where('username', $requestedUsername)->exists()) {
@@ -236,10 +241,10 @@ class StaffController extends Controller
             }
             $username = $requestedUsername;
         } else {
-            $username = $this->generateUniqueUsername($document);
+            $username = $this->userAccounts->generateUniqueUsername('stf_'.$document);
         }
 
-        $plainPassword = $this->normalizeNullableString($validated['password'] ?? null) ?? $document;
+        $plainPassword = $this->userAccounts->normalizeNullableString($validated['password'] ?? null) ?? $document;
 
         /** @var Staff $member */
         $member = DB::transaction(function () use (
@@ -254,12 +259,12 @@ class StaffController extends Controller
             $user = User::query()->create([
                 'first_name' => trim((string) $validated['first_name']),
                 'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->normalizeNullableString($validated['maternal_surname'] ?? null),
+                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
                 'document_type' => $documentType,
                 'document' => $document,
                 'birth_date' => $validated['birth_date'] ?? null,
-                'email' => $this->normalizeNullableString($validated['email'] ?? null),
-                'phone' => $this->normalizeNullableString($validated['phone'] ?? null),
+                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
+                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
                 'username' => $username,
                 'password' => $plainPassword,
             ]);
@@ -354,7 +359,7 @@ class StaffController extends Controller
 
         $newUsername = $user->username;
         $requestedUsername = array_key_exists('username', $validated)
-            ? $this->normalizeNullableString($validated['username'])
+            ? $this->userAccounts->normalizeNullableString($validated['username'])
             : null;
 
         if ($requestedUsername !== null && $requestedUsername !== $user->username) {
@@ -377,7 +382,7 @@ class StaffController extends Controller
         }
 
         $newPassword = array_key_exists('password', $validated)
-            ? $this->normalizeNullableString($validated['password'])
+            ? $this->userAccounts->normalizeNullableString($validated['password'])
             : null;
 
         DB::transaction(function () use (
@@ -394,12 +399,12 @@ class StaffController extends Controller
             $userPayload = [
                 'first_name' => trim((string) $validated['first_name']),
                 'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->normalizeNullableString($validated['maternal_surname'] ?? null),
+                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
                 'document_type' => $documentType,
                 'document' => $document,
                 'birth_date' => $validated['birth_date'] ?? null,
-                'email' => $this->normalizeNullableString($validated['email'] ?? null),
-                'phone' => $this->normalizeNullableString($validated['phone'] ?? null),
+                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
+                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
                 'username' => $newUsername,
             ];
 
@@ -533,31 +538,5 @@ class StaffController extends Controller
             'user.student:id,user_id',
             'branch:id,name',
         ]);
-    }
-
-    private function generateUniqueUsername(string $document): string
-    {
-        $base = 'stf_'.$document;
-        if (! User::withTrashed()->where('username', $base)->exists()) {
-            return $base;
-        }
-
-        $suffix = 1;
-        while (User::withTrashed()->where('username', $base.'_'.$suffix)->exists()) {
-            $suffix++;
-        }
-
-        return $base.'_'.$suffix;
-    }
-
-    private function normalizeNullableString(mixed $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $trimmed = trim((string) $value);
-
-        return $trimmed === '' ? null : $trimmed;
     }
 }

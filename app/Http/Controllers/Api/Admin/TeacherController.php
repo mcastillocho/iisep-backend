@@ -10,6 +10,7 @@ use App\Http\Resources\Admin\TeacherResource;
 use App\Models\Staff;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\UserAccountService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,10 @@ use Illuminate\Validation\ValidationException;
 
 class TeacherController extends Controller
 {
+    public function __construct(
+        private readonly UserAccountService $userAccounts,
+    ) {}
+
     /**
      * Lista los docentes registrados con select/with estricto, filtros y paginación opcional.
      */
@@ -183,7 +188,7 @@ class TeacherController extends Controller
 
         $documentType = DocumentType::from($documentTypeInput);
         $document = trim((string) $validated['document']);
-        $specialty = $this->normalizeNullableString($validated['specialty'] ?? null);
+        $specialty = $this->userAccounts->normalizeNullableString($validated['specialty'] ?? null);
 
         $existingUser = User::withTrashed()
             ->where('document_type', $documentType->value)
@@ -229,7 +234,7 @@ class TeacherController extends Controller
         }
 
         // Usuario nuevo: resolver username único y password inicial
-        $requestedUsername = $this->normalizeNullableString($validated['username'] ?? null);
+        $requestedUsername = $this->userAccounts->normalizeNullableString($validated['username'] ?? null);
 
         if ($requestedUsername !== null) {
             if (User::withTrashed()->where('username', $requestedUsername)->exists()) {
@@ -239,10 +244,10 @@ class TeacherController extends Controller
             }
             $username = $requestedUsername;
         } else {
-            $username = $this->generateUniqueUsername($document);
+            $username = $this->userAccounts->generateUniqueUsername('doc_'.$document);
         }
 
-        $plainPassword = $this->normalizeNullableString($validated['password'] ?? null) ?? $document;
+        $plainPassword = $this->userAccounts->normalizeNullableString($validated['password'] ?? null) ?? $document;
 
         /** @var Teacher $teacher */
         $teacher = DB::transaction(function () use (
@@ -256,12 +261,12 @@ class TeacherController extends Controller
             $user = User::query()->create([
                 'first_name' => trim((string) $validated['first_name']),
                 'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->normalizeNullableString($validated['maternal_surname'] ?? null),
+                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
                 'document_type' => $documentType,
                 'document' => $document,
                 'birth_date' => $validated['birth_date'] ?? null,
-                'email' => $this->normalizeNullableString($validated['email'] ?? null),
-                'phone' => $this->normalizeNullableString($validated['phone'] ?? null),
+                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
+                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
                 'username' => $username,
                 'password' => $plainPassword,
             ]);
@@ -336,7 +341,7 @@ class TeacherController extends Controller
 
         $newUsername = $user->username;
         $requestedUsername = array_key_exists('username', $validated)
-            ? $this->normalizeNullableString($validated['username'])
+            ? $this->userAccounts->normalizeNullableString($validated['username'])
             : null;
 
         if ($requestedUsername !== null && $requestedUsername !== $user->username) {
@@ -359,7 +364,7 @@ class TeacherController extends Controller
         }
 
         $newPassword = array_key_exists('password', $validated)
-            ? $this->normalizeNullableString($validated['password'])
+            ? $this->userAccounts->normalizeNullableString($validated['password'])
             : null;
 
         DB::transaction(function () use (
@@ -374,12 +379,12 @@ class TeacherController extends Controller
             $userPayload = [
                 'first_name' => trim((string) $validated['first_name']),
                 'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->normalizeNullableString($validated['maternal_surname'] ?? null),
+                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
                 'document_type' => $documentType,
                 'document' => $document,
                 'birth_date' => $validated['birth_date'] ?? null,
-                'email' => $this->normalizeNullableString($validated['email'] ?? null),
-                'phone' => $this->normalizeNullableString($validated['phone'] ?? null),
+                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
+                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
                 'username' => $newUsername,
             ];
 
@@ -390,7 +395,7 @@ class TeacherController extends Controller
             $user->update($userPayload);
 
             $teacher->update([
-                'specialty' => $this->normalizeNullableString($validated['specialty'] ?? null),
+                'specialty' => $this->userAccounts->normalizeNullableString($validated['specialty'] ?? null),
             ]);
         });
 
@@ -498,31 +503,5 @@ class TeacherController extends Controller
         ])->loadCount([
             'scheduledCourses' => fn (Builder $q) => $q->whereDate('end_date', '>=', $todayInPeru),
         ]);
-    }
-
-    private function generateUniqueUsername(string $document): string
-    {
-        $base = 'doc_'.$document;
-        if (! User::withTrashed()->where('username', $base)->exists()) {
-            return $base;
-        }
-
-        $suffix = 1;
-        while (User::withTrashed()->where('username', $base.'_'.$suffix)->exists()) {
-            $suffix++;
-        }
-
-        return $base.'_'.$suffix;
-    }
-
-    private function normalizeNullableString(mixed $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $trimmed = trim((string) $value);
-
-        return $trimmed === '' ? null : $trimmed;
     }
 }

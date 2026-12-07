@@ -12,6 +12,7 @@ use App\Http\Resources\Admin\StudentResource;
 use App\Models\Staff;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\UserAccountService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,10 @@ use Illuminate\Validation\ValidationException;
 
 class StudentController extends Controller
 {
+    public function __construct(
+        private readonly UserAccountService $userAccounts,
+    ) {}
+
     /**
      * Lista estudiantes filtrados por alcance de sede con búsqueda y paginación opcional.
      */
@@ -253,24 +258,24 @@ class StudentController extends Controller
             }
         }
 
-        $guardianDoc = $this->prevalidateGuardian($validated, $cleanDoc);
+        $guardianDoc = $this->userAccounts->prevalidateGuardian($validated, $cleanDoc);
 
         /** @var Student $student */
         $student = DB::transaction(function () use ($existingUser, $validated, $documentType, $cleanDoc, $guardianDoc): Student {
             $user = $existingUser ?? User::query()->create([
                 'first_name' => trim((string) $validated['first_name']),
                 'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->normalizeNullableString($validated['maternal_surname'] ?? null),
+                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
                 'document_type' => $documentType,
                 'document' => $cleanDoc,
                 'birth_date' => $validated['birth_date'] ?? null,
-                'phone' => $this->normalizeNullableString($validated['phone'] ?? null),
-                'email' => $this->normalizeNullableString($validated['email'] ?? null),
-                'username' => $this->generateUniqueUsername('est_'.strtolower($cleanDoc)),
+                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
+                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
+                'username' => $this->userAccounts->generateUniqueUsername('est_'.strtolower($cleanDoc)),
                 'password' => $cleanDoc,
             ]);
 
-            $guardianId = $this->resolveOrCreateGuardianId($guardianDoc, $validated);
+            $guardianId = $this->userAccounts->resolveOrCreateGuardianId($guardianDoc, $validated);
 
             return Student::query()->create([
                 'user_id' => $user->id,
@@ -345,7 +350,7 @@ class StudentController extends Controller
         }
 
         $hasGuardianFlag = array_key_exists('has_guardian', $validated);
-        $guardianDoc = $this->prevalidateGuardian($validated, $cleanDoc);
+        $guardianDoc = $this->userAccounts->prevalidateGuardian($validated, $cleanDoc);
 
         $newUsername = $user->username;
         if ($user->username === 'est_'.strtolower($user->document) && $cleanDoc !== $user->document) {
@@ -359,18 +364,18 @@ class StudentController extends Controller
             $user->update([
                 'first_name' => trim((string) $validated['first_name']),
                 'paternal_surname' => trim((string) $validated['paternal_surname']),
-                'maternal_surname' => $this->normalizeNullableString($validated['maternal_surname'] ?? null),
+                'maternal_surname' => $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null),
                 'document_type' => $documentType,
                 'document' => $cleanDoc,
                 'birth_date' => $validated['birth_date'] ?? null,
-                'phone' => $this->normalizeNullableString($validated['phone'] ?? null),
-                'email' => $this->normalizeNullableString($validated['email'] ?? null),
+                'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
+                'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
                 'username' => $newUsername,
             ]);
 
             if ($hasGuardianFlag) {
                 $guardianId = $guardianDoc !== null
-                    ? $this->resolveOrCreateGuardianId($guardianDoc, $validated)
+                    ? $this->userAccounts->resolveOrCreateGuardianId($guardianDoc, $validated)
                     : null;
                 $student->update(['guardian_id' => $guardianId]);
             }
@@ -427,78 +432,6 @@ class StudentController extends Controller
         ]);
     }
 
-    /**
-     * @param  array<string, mixed>  $validated
-     */
-    private function prevalidateGuardian(array $validated, string $studentDoc): ?string
-    {
-        if (! (bool) ($validated['has_guardian'] ?? false)) {
-            return null;
-        }
-
-        $guardianDoc = $this->normalizeNullableString($validated['guardian_document'] ?? null);
-        if ($guardianDoc === null) {
-            throw ValidationException::withMessages([
-                'guardian_document' => 'El documento del apoderado es obligatorio.',
-            ]);
-        }
-
-        if ($guardianDoc === $studentDoc) {
-            throw ValidationException::withMessages([
-                'guardian_document' => 'El estudiante no puede ser su propio apoderado.',
-            ]);
-        }
-
-        $existingGuardian = User::withTrashed()->where('document', $guardianDoc)->first();
-        if ($existingGuardian !== null && $existingGuardian->trashed()) {
-            throw ValidationException::withMessages([
-                'guardian_document' => 'El documento del apoderado pertenece a una cuenta desactivada.',
-            ]);
-        }
-
-        if ($existingGuardian === null) {
-            $gFirst = trim((string) ($validated['guardian_first_name'] ?? ''));
-            $gPat = trim((string) ($validated['guardian_paternal_surname'] ?? ''));
-            if ($gFirst === '' || $gPat === '') {
-                throw ValidationException::withMessages(array_filter([
-                    'guardian_first_name' => $gFirst === '' ? 'El nombre del apoderado es obligatorio.' : null,
-                    'guardian_paternal_surname' => $gPat === '' ? 'El apellido paterno del apoderado es obligatorio.' : null,
-                ]));
-            }
-        }
-
-        return $guardianDoc;
-    }
-
-    /**
-     * @param  array<string, mixed>  $validated
-     */
-    private function resolveOrCreateGuardianId(?string $guardianDoc, array $validated): ?int
-    {
-        if ($guardianDoc === null) {
-            return null;
-        }
-
-        $guardianUser = User::query()->where('document', $guardianDoc)->first();
-        if ($guardianUser !== null) {
-            return $guardianUser->id;
-        }
-
-        $created = User::query()->create([
-            'first_name' => trim((string) $validated['guardian_first_name']),
-            'paternal_surname' => trim((string) $validated['guardian_paternal_surname']),
-            'maternal_surname' => $this->normalizeNullableString($validated['guardian_maternal_surname'] ?? null),
-            'document' => $guardianDoc,
-            'document_type' => DocumentType::DNI,
-            'phone' => $this->normalizeNullableString($validated['guardian_phone'] ?? null),
-            'email' => $this->normalizeNullableString($validated['guardian_email'] ?? null),
-            'username' => $this->generateUniqueUsername('apod_'.strtolower($guardianDoc)),
-            'password' => $guardianDoc,
-        ]);
-
-        return $created->id;
-    }
-
     private function canAccessStudent(Staff $staff, Student $student): bool
     {
         if ($staff->isAdmin()) {
@@ -539,30 +472,5 @@ class StudentController extends Controller
         );
 
         return $staff;
-    }
-
-    private function generateUniqueUsername(string $base): string
-    {
-        if (! User::withTrashed()->where('username', $base)->exists()) {
-            return $base;
-        }
-
-        $suffix = 1;
-        while (User::withTrashed()->where('username', $base.'_'.$suffix)->exists()) {
-            $suffix++;
-        }
-
-        return $base.'_'.$suffix;
-    }
-
-    private function normalizeNullableString(mixed $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $trimmed = trim((string) $value);
-
-        return $trimmed === '' ? null : $trimmed;
     }
 }
