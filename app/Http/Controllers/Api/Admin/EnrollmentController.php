@@ -4,31 +4,25 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Enums\DocumentType;
 use App\Enums\EnrollmentStatus;
-use App\Enums\StudentCareerStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Admin\Enrollment\StoreEnrollmentRequest;
+use App\Http\Requests\Api\Admin\Enrollment\UpdateEnrollmentStatusRequest;
 use App\Http\Resources\Admin\EnrollmentResource;
-use App\Models\Attendance;
 use App\Models\Enrollment;
 use App\Models\ScheduledCourse;
 use App\Models\Staff;
-use App\Models\Student;
-use App\Models\StudentCareer;
-use App\Models\User;
-use App\Services\UserAccountService;
+use App\Services\EnrollmentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class EnrollmentController extends Controller
 {
     public function __construct(
-        private readonly UserAccountService $userAccounts,
+        private readonly EnrollmentService $enrollments,
     ) {}
 
     /**
@@ -145,33 +139,11 @@ class EnrollmentController extends Controller
     /**
      * Registra (o reactiva tras retiro/anulación) la matrícula de un estudiante en una apertura.
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreEnrollmentRequest $request): JsonResponse
     {
         $staff = $this->requireStaff($request);
+        $validated = $request->validated();
         $todayInPeru = Carbon::now('America/Lima')->toDateString();
-
-        $validated = $request->validate([
-            'scheduled_course_id' => ['required', 'integer', Rule::exists('scheduled_courses', 'id')->whereNull('deleted_at')],
-            'student_id' => ['nullable', 'integer', Rule::exists('students', 'id')->whereNull('deleted_at')],
-            'student_document' => ['required_without:student_id', 'nullable', 'string', 'max:20'],
-            'document_type' => ['nullable', Rule::enum(DocumentType::class)],
-            'first_name' => ['nullable', 'string', 'max:100'],
-            'paternal_surname' => ['nullable', 'string', 'max:100'],
-            'maternal_surname' => ['nullable', 'string', 'max:100'],
-            'birth_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$todayInPeru],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'has_guardian' => ['nullable', 'boolean'],
-            'guardian_document' => ['nullable', 'string', 'max:20'],
-            'guardian_first_name' => ['nullable', 'string', 'max:100'],
-            'guardian_paternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_maternal_surname' => ['nullable', 'string', 'max:100'],
-            'guardian_phone' => ['nullable', 'string', 'max:30'],
-            'guardian_email' => ['nullable', 'email', 'max:255'],
-            'enrollment_date' => ['nullable', 'date_format:Y-m-d'],
-            'status' => ['nullable', Rule::enum(EnrollmentStatus::class)],
-            'notes' => ['nullable', 'string', 'max:1000'],
-        ]);
 
         $scheduledCourse = ScheduledCourse::query()
             ->select(['id', 'branch_id', 'course_id'])
@@ -192,174 +164,13 @@ class EnrollmentController extends Controller
             'No tiene autorización para registrar matrículas con ese estado en esta sede.'
         );
 
-        $existingStudent = null;
-        $existingUser = null;
-        $cleanDocument = '';
+        [$enrollment, $wasReactivated] = $this->enrollments->enrollOrReactivate(
+            scheduledCourse: $scheduledCourse,
+            validated: $validated,
+            status: $status,
+            todayInPeru: $todayInPeru,
+        );
 
-        if (isset($validated['student_id'])) {
-            $existingStudent = Student::query()
-                ->select(['id', 'user_id', 'guardian_id'])
-                ->with(['user:id,first_name,paternal_surname,maternal_surname,document,document_type'])
-                ->findOrFail((int) $validated['student_id']);
-            $existingUser = $existingStudent->user;
-            $cleanDocument = $existingUser->document ?? '';
-        } else {
-            $cleanDocument = trim((string) $validated['student_document']);
-            $existingUser = User::withTrashed()->where('document', $cleanDocument)->first();
-
-            if ($existingUser !== null && $existingUser->trashed()) {
-                throw ValidationException::withMessages([
-                    'student_document' => 'Existe una cuenta desactivada con este documento.',
-                ]);
-            }
-
-            if ($existingUser !== null) {
-                $existingStudent = Student::query()->where('user_id', $existingUser->id)->first();
-            }
-        }
-
-        // Prevalidar datos del alumno nuevo y del apoderado antes de abrir transacción
-        $newFirstName = trim((string) ($validated['first_name'] ?? ''));
-        $newPaternal = trim((string) ($validated['paternal_surname'] ?? ''));
-        $newMaternal = $this->userAccounts->normalizeNullableString($validated['maternal_surname'] ?? null);
-
-        if ($existingUser === null) {
-            if ($newFirstName === '' || $newPaternal === '') {
-                throw ValidationException::withMessages(array_filter([
-                    'first_name' => $newFirstName === '' ? 'El nombre del estudiante es obligatorio para alumnos nuevos.' : null,
-                    'paternal_surname' => $newPaternal === '' ? 'El apellido paterno es obligatorio para alumnos nuevos.' : null,
-                ]));
-            }
-        }
-
-        $guardianDoc = $this->userAccounts->prevalidateGuardian($validated, $cleanDocument, false);
-
-        // Verificar matrícula existente en la apertura
-        $existingEnrollment = null;
-        if ($existingStudent !== null) {
-            $existingEnrollment = Enrollment::query()
-                ->where('student_id', $existingStudent->id)
-                ->where('scheduled_course_id', $scheduledCourse->id)
-                ->first();
-
-            if ($existingEnrollment !== null && ! in_array($existingEnrollment->status, [EnrollmentStatus::RETIRADO, EnrollmentStatus::ANULADO], true)) {
-                throw ValidationException::withMessages([
-                    'student_document' => 'El estudiante ya cuenta con una matrícula vigente en este curso aperturado.',
-                ]);
-            }
-        }
-
-        // Verificar aforo máximo del aula
-        if ($this->statusOccupiesSeat($status)) {
-            $classroom = $scheduledCourse->schedules->first()?->classroom;
-            if ($classroom !== null && $classroom->capacity !== null) {
-                $occupiedSeats = $scheduledCourse->enrollments()
-                    ->whereIn('status', [EnrollmentStatus::ACTIVO->value, EnrollmentStatus::PREINSCRITO->value])
-                    ->when($existingEnrollment !== null, fn (Builder $q) => $q->whereKeyNot($existingEnrollment->id))
-                    ->count();
-
-                if ($occupiedSeats >= $classroom->capacity) {
-                    throw ValidationException::withMessages([
-                        'scheduled_course_id' => "El aula \"{$classroom->name}\" ha alcanzado su aforo máximo ({$classroom->capacity} vacantes).",
-                    ]);
-                }
-            }
-        }
-
-        $enrollmentDate = isset($validated['enrollment_date'])
-            ? (string) $validated['enrollment_date']
-            : $todayInPeru;
-
-        $documentType = isset($validated['document_type'])
-            ? DocumentType::from((string) $validated['document_type'])
-            : DocumentType::DNI;
-
-        $cleanNotes = $this->userAccounts->normalizeNullableString($validated['notes'] ?? null);
-
-        /** @var array{0: Enrollment, 1: bool} $result */
-        $result = DB::transaction(function () use (
-            $existingUser,
-            $existingStudent,
-            $cleanDocument,
-            $documentType,
-            $newFirstName,
-            $newPaternal,
-            $newMaternal,
-            $validated,
-            $guardianDoc,
-            $scheduledCourse,
-            $enrollmentDate,
-            $status,
-            $cleanNotes
-        ): array {
-            if ($existingUser === null) {
-                $username = $this->userAccounts->generateUniqueUsername('est_'.strtolower($cleanDocument));
-                $userStudent = User::query()->create([
-                    'first_name' => $newFirstName,
-                    'paternal_surname' => $newPaternal,
-                    'maternal_surname' => $newMaternal,
-                    'document' => $cleanDocument,
-                    'document_type' => $documentType,
-                    'birth_date' => $validated['birth_date'] ?? null,
-                    'phone' => $this->userAccounts->normalizeNullableString($validated['phone'] ?? null),
-                    'email' => $this->userAccounts->normalizeNullableString($validated['email'] ?? null),
-                    'username' => $username,
-                    'password' => $cleanDocument,
-                ]);
-            } else {
-                $userStudent = $existingUser;
-            }
-
-            $student = $existingStudent ?? Student::query()->firstOrCreate(['user_id' => $userStudent->id]);
-
-            if ($guardianDoc !== null) {
-                $guardianId = $this->userAccounts->resolveOrCreateGuardianId($guardianDoc, $validated);
-                $student->update(['guardian_id' => $guardianId]);
-            }
-
-            $resolvedStudentCareerId = null;
-            if ($scheduledCourse->course->module_id !== null) {
-                $resolvedStudentCareerId = StudentCareer::query()
-                    ->where('student_id', $student->id)
-                    ->whereIn('status', [StudentCareerStatus::ACTIVO->value, StudentCareerStatus::EN_RESERVA->value])
-                    ->whereHas('career.modules', fn (Builder $q) => $q->where('modules.id', $scheduledCourse->course->module_id))
-                    ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [$scheduledCourse->branch_id])
-                    ->value('id');
-            }
-
-            $prevEnrollment = Enrollment::query()
-                ->where('student_id', $student->id)
-                ->where('scheduled_course_id', $scheduledCourse->id)
-                ->first();
-
-            if ($prevEnrollment !== null) {
-                $prevEnrollment->update([
-                    'student_career_id' => $resolvedStudentCareerId,
-                    'guardian_id' => $student->guardian_id,
-                    'module_id' => $scheduledCourse->course->module_id,
-                    'enrollment_date' => $enrollmentDate,
-                    'status' => $status,
-                    'notes' => $cleanNotes,
-                ]);
-
-                return [$prevEnrollment, true];
-            }
-
-            $created = Enrollment::query()->create([
-                'scheduled_course_id' => $scheduledCourse->id,
-                'student_id' => $student->id,
-                'student_career_id' => $resolvedStudentCareerId,
-                'guardian_id' => $student->guardian_id,
-                'module_id' => $scheduledCourse->course->module_id,
-                'enrollment_date' => $enrollmentDate,
-                'status' => $status,
-                'notes' => $cleanNotes,
-            ]);
-
-            return [$created, false];
-        });
-
-        [$enrollment, $wasReactivated] = $result;
         $loaded = $this->applyBaseRelations(Enrollment::query()->whereKey($enrollment->id))->firstOrFail();
 
         return response()->json([
@@ -374,7 +185,7 @@ class EnrollmentController extends Controller
     /**
      * Cambia el estado y notas de una matrícula respetando jerarquía y aforo.
      */
-    public function updateStatus(Request $request, Enrollment $enrollment): JsonResponse
+    public function updateStatus(UpdateEnrollmentStatusRequest $request, Enrollment $enrollment): JsonResponse
     {
         $staff = $this->requireStaff($request);
 
@@ -386,11 +197,7 @@ class EnrollmentController extends Controller
 
         abort_if($scheduledCourse === null, 404);
 
-        $validated = $request->validate([
-            'status' => ['required', Rule::enum(EnrollmentStatus::class)],
-            'notes' => ['sometimes', 'nullable', 'string', 'max:1000'],
-        ]);
-
+        $validated = $request->validated();
         $newStatus = EnrollmentStatus::from((string) $validated['status']);
 
         abort_if(
@@ -400,29 +207,14 @@ class EnrollmentController extends Controller
             'No tiene autorización para asignar o modificar matrículas con ese estado en esta sede.'
         );
 
-        // Si pasa de un estado que no ocupa vacante a uno que sí ocupa, validar aforo
-        if (! $this->statusOccupiesSeat($enrollment->status) && $this->statusOccupiesSeat($newStatus)) {
-            $classroom = $scheduledCourse->schedules->first()?->classroom;
-            if ($classroom !== null && $classroom->capacity !== null) {
-                $occupiedSeats = $scheduledCourse->enrollments()
-                    ->whereIn('status', [EnrollmentStatus::ACTIVO->value, EnrollmentStatus::PREINSCRITO->value])
-                    ->whereKeyNot($enrollment->id)
-                    ->count();
+        $this->enrollments->updateStatus(
+            enrollment: $enrollment,
+            scheduledCourse: $scheduledCourse,
+            newStatus: $newStatus,
+            hasNotes: array_key_exists('notes', $validated),
+            notes: $validated['notes'] ?? null,
+        );
 
-                if ($occupiedSeats >= $classroom->capacity) {
-                    throw ValidationException::withMessages([
-                        'status' => "El aula \"{$classroom->name}\" ya alcanzó su aforo máximo ({$classroom->capacity} vacantes).",
-                    ]);
-                }
-            }
-        }
-
-        $payload = ['status' => $newStatus];
-        if (array_key_exists('notes', $validated)) {
-            $payload['notes'] = $this->userAccounts->normalizeNullableString($validated['notes']);
-        }
-
-        $enrollment->update($payload);
         $loaded = $this->applyBaseRelations(Enrollment::query()->whereKey($enrollment->id))->firstOrFail();
 
         return response()->json([
@@ -439,18 +231,7 @@ class EnrollmentController extends Controller
         $staff = $this->requireStaff($request);
         abort_if(! $staff->isAdmin(), 403, 'Solo Dirección General puede eliminar registros de matrícula.');
 
-        $hasAttendances = Attendance::query()
-            ->where('scheduled_course_id', $enrollment->scheduled_course_id)
-            ->where('student_id', $enrollment->student_id)
-            ->exists();
-
-        if ($hasAttendances) {
-            throw ValidationException::withMessages([
-                'enrollment' => 'No se puede eliminar la matrícula porque el estudiante ya tiene asistencias registradas en este curso.',
-            ]);
-        }
-
-        $enrollment->delete();
+        $this->enrollments->deleteEnrollment($enrollment);
 
         return response()->json([
             'message' => 'Registro de matrícula eliminado correctamente.',
@@ -500,11 +281,6 @@ class EnrollmentController extends Controller
         }
 
         return false;
-    }
-
-    private function statusOccupiesSeat(EnrollmentStatus $status): bool
-    {
-        return in_array($status, [EnrollmentStatus::ACTIVO, EnrollmentStatus::PREINSCRITO], true);
     }
 
     private function requireStaff(Request $request): Staff
