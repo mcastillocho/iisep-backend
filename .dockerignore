@@ -1,0 +1,47 @@
+# Control de versiones y editores
+.git
+.gitignore
+.gitattributes
+.github
+.idea
+.vscode
+.agents
+.claude
+.cursor
+.junie
+.editorconfig
+
+# Entornos y secretos (el contenedor recibe .env en runtime vía env_file)
+.env
+.env.*
+!.env.example
+
+# Dependencias y artefactos generados (se compilan dentro del Dockerfile)
+vendor
+node_modules
+public/build
+public/hot
+bootstrap/ssr
+bootstrap/cache/*.php
+
+# Archivos temporales, caché y logs locales
+storage/logs/*.log
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/framework/testing
+storage/pail
+*.sqlite
+*.sqlite-journal
+*.tar.gz
+
+# Tests, QA y documentación
+tests
+phpunit.xml
+phpstan.neon
+phpstan.neon.dist
+pint.json
+*.md
+Dockerfile
+.dockerignore
+docker-compose*.yml
