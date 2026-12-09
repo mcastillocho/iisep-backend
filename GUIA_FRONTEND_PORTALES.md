@@ -206,7 +206,22 @@ Requiere usuario autenticado con perfil `Teacher` activo (`403` si no). Todos lo
 
 ---
 
-## 6. Códigos HTTP estándar en todos los portales
+## 6. Catálogo de Enums (⚠️ siempre en minúsculas y sin tildes)
+
+El backend valida todos los enums de forma **estricta (case-sensitive)**. Enviar mayúsculas (ej. `"DNI"`, `"CE"`, `"ACTIVO"`) o tildes (ej. `"miércoles"`, `"sábado"`) devuelve **`422 Unprocessable Entity`**.
+
+| Campo / Enum | Valores exactos aceptados | Notas de validación |
+| :--- | :--- | :--- |
+| **`document_type`** (`DocumentType`) | `"dni"`, `"ce"`, `"pasaporte"`, `"ruc"` | **Siempre en minúsculas** (nunca `"DNI"`). Si es `"dni"`, el campo `document` exige exactamente **8 dígitos** (`^\d{8}$`); en otros tipos hasta 20 caracteres. |
+| **`days[]` / `day_of_week`** (`DayOfWeek`) | `"lunes"`, `"martes"`, `"miercoles"`, `"jueves"`, `"viernes"`, `"sabado"`, `"domingo"` | Minúsculas y **sin tildes** (`miercoles`, `sabado`). |
+| **`status` matrícula** (`EnrollmentStatus`) | `"preinscrito"`, `"activo"`, `"completado"`, `"convalidado"`, `"retirado"`, `"anulado"` | Portales estudiante/apoderado solo crean en `"preinscrito"` y anulan a `"anulado"`. |
+| **`status` asistencia** (`AttendanceStatus`) | `"presente"`, `"tardanza"`, `"falta"`, `"justificado"` | Fechas en formato `YYYY-MM-DD`, siempre `<= hoy` (`America/Lima`). |
+| **`status` expediente** (`StudentCareerStatus`) | `"activo"`, `"en_reserva"`, `"retirado"`, `"egresado"`, `"titulado"` | Solo gestionado en `/api/admin/student-careers/*`. |
+| **`position`** (`StaffPosition`) | `"admin"`, `"coord"`, `"secre"`, `"recep"` | Solo gestionado en `/api/admin/staff/*`. |
+
+---
+
+## 7. Códigos HTTP estándar en todos los portales
 
 - **`200 OK` / `201 Created`:** operación exitosa.
 - **`401 Unauthorized`:** sesión expirada o no autenticado → redirigir a `/login`.

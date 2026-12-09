@@ -181,7 +181,8 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
     └── DELETE /api/apoderado/matriculas/{enrollment} 🟢 [auth + Apoderado autorizado] Anula (`status=anulado`) preinscripción sin asistencias liberando vacante (`403` otro apoderado; `422` si no es `preinscrito`).
 ```
 
-> 📘 **Guía detallada para Frontend (contratos JSON, multi-rol y banderas UI):** ver [`GUIA_FRONTEND_PORTALES.md`](./GUIA_FRONTEND_PORTALES.md).
+> 📘 **Guía detallada para Frontend (contratos JSON, multi-rol, banderas UI y tabla de enums en minúsculas):** ver [`GUIA_FRONTEND_PORTALES.md`](./GUIA_FRONTEND_PORTALES.md).
+> ⚠️ **Enums estrictos en minúsculas:** `document_type` acepta únicamente `"dni"`, `"ce"`, `"pasaporte"`, `"ruc"` (enviar `"DNI"` en mayúsculas devuelve `422`; para `"dni"` se exigen 8 dígitos). Igualmente `day_of_week` (`lunes`, `miercoles`, `sabado`, sin tildes), `status` y `position` son siempre en minúsculas.
 
 ---
 
