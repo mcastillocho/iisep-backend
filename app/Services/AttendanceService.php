@@ -601,7 +601,9 @@ class AttendanceService
         ];
 
         $rows = (clone $query)
+            ->setEagerLoads([])
             ->reorder()
+            ->select([])
             ->selectRaw('status, COUNT(*) as aggregate_count')
             ->groupBy('status')
             ->get();
