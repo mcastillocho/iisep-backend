@@ -170,6 +170,11 @@ Requiere usuario autenticado con al menos un estudiante o matrícula vinculada c
 - **`can_enroll` (`is_primary_guardian`):** `true` si el usuario es el apoderado titular del perfil del estudiante (`student.guardian_id === user.id`). Si es `false` (solo fue apoderado de una matrícula histórica anterior), ocultar el botón de "Matricular en nuevo curso"; solo verá las matrículas firmadas por él.
 - **`can_modify`:** `true` en cada matrícula donde el apoderado tiene autoridad y `status === "preinscrito"`. Una vez que administración aprueba a `activo`, `can_modify` pasa a `false`.
 
+### Detalles de respuesta clave
+- **`GET /api/apoderado/estudiantes`:** devuelve `{ data: GuardianWard[] }` donde cada elemento trae `student_id`, `user_id`, `full_name`, `document_type`, `document`, `birth_date`, `email`, `phone`, `is_primary_guardian`, `can_enroll`, `active_enrollments_count`, `pre_enrollments_count`, `careers[]`.
+- **`GET /api/apoderado/estudiantes/{student}`:** mismo objeto `GuardianWard` dentro de `{ data: { ..., enrollments: PortalEnrollment[] } }`.
+- **`GET /api/apoderado/estudiantes/{student}/asistencias`:** acepta `?scheduled_course_id`, `?status`, `?from`, `?to`, `?per_page` y devuelve `{ student_id, summary: { total, presente, tardanza, falta, justificado }, data: PortalAttendance[], meta? }`.
+
 ### Ejemplo de flujo completo en frontend (Apoderado)
 1. Cargar `GET /api/apoderado/estudiantes` → selector o tarjetas de representados.
 2. Al abrir un representado (`student_id`), cargar `GET /api/apoderado/estudiantes/{student_id}` y `GET /api/apoderado/estudiantes/{student_id}/asistencias`.

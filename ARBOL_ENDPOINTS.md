@@ -19,11 +19,11 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 │   └── GET  /login                                  🟢 [guest] Renderiza el shell Inertia `Auth/Login` (consume `POST /api/auth/login`; sin credenciales demo).
 │
 └── 📁 /admin/* (Shells Inertia — AdminPageController — [auth + Staff])
-    ├── GET  /admin                                  🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Index` (consume `/api/admin/kpi`, `/api/admin/sedes`, `/api/admin/aulas`).
+    ├── GET  /admin                                  🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Index` (consume `/api/admin/kpi` y `/api/admin/sedes`).
     ├── GET  /admin/sedes                            🟢 [auth + Staff] Admin renderiza `Admin/SedesAulas` (`branchId: null`); personal de sede redirige a `/admin/sedes/{branch}`.
     ├── GET  /admin/sedes/{branch}                   🟢 [auth + Admin o Staff de esa sede] Renderiza `Admin/SedesAulas` (`branchId`, `initialEditing` según `?edit=1`). `403` otra sede.
-    ├── GET  /admin/oferta-academica                 🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/OfertaAcademica` (consume `/api/admin/carreras`, `/modulos`, `/talleres`, `/sedes`).
-    ├── GET  /admin/matriculas                       🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Matriculas` (`initialTab: 'inscripciones' | 'aperturas'` vía `?tab=aperturas`).
+    ├── GET  /admin/oferta-academica                 🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/OfertaAcademica` (carga en 1 llamada vía `/api/admin/oferta-academica/contexto` y muta en `/carreras`, `/modulos`, `/talleres`).
+    ├── GET  /admin/matriculas                       🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Matriculas` (`initialTab: 'inscripciones' | 'aperturas'` vía `?tab=aperturas`; carga contexto vía `/api/admin/matriculas/contexto`).
     ├── GET  /admin/alumnos                          🟢 [auth + Staff (Nivel 1–4)] Alias de `Admin/Matriculas`.
     └── GET  /admin/asistencias                      🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Asistencias` (consume `/api/admin/sedes` y `/api/admin/asistencias/*`).
 ```

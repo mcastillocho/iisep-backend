@@ -55,7 +55,7 @@ app/
 │   └── Resources/
 │       ├── ProfileResource.php
 │       ├── PublicCatalogResource.php
-│       ├── Admin/                         # 16 JsonResources tipados (incluyendo AcademicOfferContextResource y EnrollmentContextResource)
+│       ├── Admin/                         # 17 JsonResources tipados (incluyendo AcademicOfferContextResource, EnrollmentContextResource y SummaryKpiResource)
 │       ├── Portal/                        # AvailableCourseResource, GuardianWardResource, PortalAttendanceResource, PortalEnrollmentResource
 │       └── Teacher/
 │           └── TeacherCourseDetailResource.php
@@ -78,9 +78,9 @@ resources/js/
 │   │   └── OfertaAcademicaMenu.vue        # Submenú Carreras / Módulos / Talleres
 │   └── Pages/
 │       ├── AsistenciasView.vue            # Conectado a /api/admin/asistencias/*
-│       ├── AperturasView.vue              # Conectado a /api/admin/cursos-aperturados/* y /matriculas/*
-│       ├── MatriculasView.vue             # Conectado a /api/admin/alumnos/* y /matriculas/*
-│       ├── OfertaAcademicaView.vue        # Conectado a /api/admin/carreras/*, /modulos/*, /talleres/*
+│       ├── AperturasView.vue              # Conectado a /api/admin/matriculas/contexto, /cursos-aperturados/* y /matriculas/*
+│       ├── MatriculasView.vue             # Conectado a /api/admin/matriculas/contexto, /alumnos/* y /matriculas/*
+│       ├── OfertaAcademicaView.vue        # Conectado a /api/admin/oferta-academica/contexto, /carreras/*, /modulos/*, /talleres/*
 │       └── SedesAulasView.vue             # Conectado a /api/admin/sedes/* y /aulas/*
 └── pages/Admin/
     ├── Index.vue                          # /admin — Panel Resumen & KPIs (/api/admin/kpi)
@@ -104,6 +104,6 @@ tests/Feature/
 
 1. **Sin consultas directas en Web:** las páginas Vue bajo `resources/js/pages/Admin/` cargan sus datos en `onMounted()` desde `/api/admin/*` (usando endpoints agregadores de contexto cuando una pantalla necesita varios catálogos) y recargan tras cada mutación mediante eventos `@refresh`.
 2. **Aislamiento de sedes (`branch_id`):** el personal con `branch_id != null` solo ve y opera datos de su sede tanto en los shells Web como en cada endpoint de `/api/admin/*` (protección anti-IDOR con `403`).
-3. **Servicios agnósticos del rol/ruta:** toda lógica de negocio vive en `app/Services/*` y recibe datos ya validados, permitiendo reutilizar las mismas reglas desde futuros paneles `/api/docente/*` y `/api/mi/*` sin duplicar código ni exponer rutas de `/api/admin/*`.
+3. **Servicios agnósticos del rol/ruta:** toda lógica de negocio vive en `app/Services/*` y recibe datos ya validados, permitiendo compartir las mismas reglas entre `/api/admin/*`, `/api/docente/*`, `/api/estudiante/*` y `/api/apoderado/*` sin duplicar código ni exponer rutas administrativas.
 4. **Preparado para Sanctum / SPA independiente:** `routes/api.php` opera actualmente con sesión cookie (`auth`), permitiendo migrar a `auth:sanctum` cambiando solo el middleware de grupo y los headers en `resources/js/lib/api.ts`.
 5. **Reglas de negocio en BD (PostgreSQL):** índices únicos parciales (`WHERE deleted_at IS NULL`) para bajas lógicas y reactivaciones limpias, zona horaria institucional `America/Lima` y operaciones multi-tabla siempre dentro de `DB::transaction()`.
