@@ -22,6 +22,16 @@ class ProfileResource extends JsonResource
         $teacher = $this->relationLoaded('teacher') ? $this->teacher : null;
         $student = $this->relationLoaded('student') ? $this->student : null;
 
+        $representedStudentsCount = $this->getAttribute('students_as_guardian_count') !== null
+            ? (int) $this->getAttribute('students_as_guardian_count')
+            : $this->studentsAsGuardian()->count();
+
+        $guardianEnrollmentsCount = $this->getAttribute('guardian_enrollments_count') !== null
+            ? (int) $this->getAttribute('guardian_enrollments_count')
+            : $this->guardianEnrollments()->count();
+
+        $isGuardian = $representedStudentsCount > 0 || $guardianEnrollmentsCount > 0;
+
         $roles = [];
         if ($staff !== null) {
             $roles[] = 'staff';
@@ -31,6 +41,9 @@ class ProfileResource extends JsonResource
         }
         if ($student !== null) {
             $roles[] = 'student';
+        }
+        if ($isGuardian) {
+            $roles[] = 'guardian';
         }
 
         return [
@@ -62,6 +75,11 @@ class ProfileResource extends JsonResource
             'student' => $student !== null ? [
                 'id' => $student->id,
                 'guardian_id' => $student->guardian_id,
+                'can_self_enroll' => $student->guardian_id === null,
+            ] : null,
+            'guardian' => $isGuardian ? [
+                'represented_students_count' => $representedStudentsCount,
+                'guardian_enrollments_count' => $guardianEnrollmentsCount,
             ] : null,
         ];
     }

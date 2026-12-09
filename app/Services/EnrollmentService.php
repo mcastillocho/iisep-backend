@@ -147,15 +147,7 @@ class EnrollmentService
                 $student->update(['guardian_id' => $guardianId]);
             }
 
-            $resolvedStudentCareerId = null;
-            if ($scheduledCourse->course->module_id !== null) {
-                $resolvedStudentCareerId = StudentCareer::query()
-                    ->where('student_id', $student->id)
-                    ->whereIn('status', [StudentCareerStatus::ACTIVO->value, StudentCareerStatus::EN_RESERVA->value])
-                    ->whereHas('career.modules', fn (Builder $q) => $q->where('modules.id', $scheduledCourse->course->module_id))
-                    ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [$scheduledCourse->branch_id])
-                    ->value('id');
-            }
+            $resolvedStudentCareerId = $this->resolveStudentCareerId($student, $scheduledCourse);
 
             $prevEnrollment = Enrollment::query()
                 ->where('student_id', $student->id)
@@ -233,6 +225,217 @@ class EnrollmentService
         }
 
         $enrollment->delete();
+    }
+
+    /**
+     * Registra (o reactiva tras retiro/anulación) una preinscripción desde el portal estudiante o apoderado.
+     * Siempre crea/reactiva en estado `preinscrito` y valida vigencia del curso y aforo.
+     *
+     * @return array{0: Enrollment, 1: bool}
+     */
+    public function preEnrollForPortal(
+        Student $student,
+        ScheduledCourse $scheduledCourse,
+        ?int $guardianId,
+        mixed $notes,
+        string $todayInPeru,
+    ): array {
+        $this->assertCourseOpenForPortalEnrollment($scheduledCourse, $todayInPeru, 'scheduled_course_id');
+
+        $existingEnrollment = Enrollment::query()
+            ->where('student_id', $student->id)
+            ->where('scheduled_course_id', $scheduledCourse->id)
+            ->first();
+
+        if ($existingEnrollment !== null && ! in_array($existingEnrollment->status, [EnrollmentStatus::RETIRADO, EnrollmentStatus::ANULADO], true)) {
+            throw ValidationException::withMessages([
+                'scheduled_course_id' => 'El estudiante ya cuenta con una matrícula vigente en este curso aperturado.',
+            ]);
+        }
+
+        $this->assertAvailableCapacity($scheduledCourse, $existingEnrollment?->id, 'scheduled_course_id', false);
+
+        $cleanNotes = $this->userAccounts->normalizeNullableString($notes);
+
+        /** @var array{0: Enrollment, 1: bool} $result */
+        $result = DB::transaction(function () use (
+            $student,
+            $scheduledCourse,
+            $guardianId,
+            $cleanNotes,
+            $todayInPeru
+        ): array {
+            $resolvedStudentCareerId = $this->resolveStudentCareerId($student, $scheduledCourse);
+
+            $prevEnrollment = Enrollment::query()
+                ->where('student_id', $student->id)
+                ->where('scheduled_course_id', $scheduledCourse->id)
+                ->first();
+
+            if ($prevEnrollment !== null) {
+                $prevEnrollment->update([
+                    'student_career_id' => $resolvedStudentCareerId,
+                    'guardian_id' => $guardianId,
+                    'module_id' => $scheduledCourse->course->module_id,
+                    'enrollment_date' => $todayInPeru,
+                    'status' => EnrollmentStatus::PREINSCRITO,
+                    'notes' => $cleanNotes,
+                ]);
+
+                return [$prevEnrollment, true];
+            }
+
+            $created = Enrollment::query()->create([
+                'scheduled_course_id' => $scheduledCourse->id,
+                'student_id' => $student->id,
+                'student_career_id' => $resolvedStudentCareerId,
+                'guardian_id' => $guardianId,
+                'module_id' => $scheduledCourse->course->module_id,
+                'enrollment_date' => $todayInPeru,
+                'status' => EnrollmentStatus::PREINSCRITO,
+                'notes' => $cleanNotes,
+            ]);
+
+            return [$created, false];
+        });
+
+        return $result;
+    }
+
+    /**
+     * Modifica una matrícula en estado `preinscrito` desde el portal (cambio de curso aperturado y/o notas).
+     */
+    public function updatePortalPreEnrollment(
+        Enrollment $enrollment,
+        ?ScheduledCourse $targetScheduledCourse,
+        bool $hasNotes,
+        mixed $notes,
+        string $todayInPeru,
+    ): Enrollment {
+        if ($enrollment->status !== EnrollmentStatus::PREINSCRITO) {
+            throw ValidationException::withMessages([
+                'enrollment' => 'Solo se pueden modificar matrículas en estado preinscrito.',
+            ]);
+        }
+
+        $courseToSwitchTo = ($targetScheduledCourse !== null && $targetScheduledCourse->id !== $enrollment->scheduled_course_id)
+            ? $targetScheduledCourse
+            : null;
+
+        if ($courseToSwitchTo !== null) {
+            $this->assertCourseOpenForPortalEnrollment($courseToSwitchTo, $todayInPeru, 'scheduled_course_id');
+
+            $hasAttendances = Attendance::query()
+                ->where('scheduled_course_id', $enrollment->scheduled_course_id)
+                ->where('student_id', $enrollment->student_id)
+                ->exists();
+
+            if ($hasAttendances) {
+                throw ValidationException::withMessages([
+                    'scheduled_course_id' => 'No se puede cambiar de curso porque ya existen asistencias registradas en la matrícula actual.',
+                ]);
+            }
+
+            $alreadyInTarget = Enrollment::query()
+                ->where('student_id', $enrollment->student_id)
+                ->where('scheduled_course_id', $courseToSwitchTo->id)
+                ->whereKeyNot($enrollment->id)
+                ->exists();
+
+            if ($alreadyInTarget) {
+                throw ValidationException::withMessages([
+                    'scheduled_course_id' => 'El estudiante ya tiene un registro de matrícula en el curso aperturado destino.',
+                ]);
+            }
+
+            $this->assertAvailableCapacity($courseToSwitchTo, $enrollment->id, 'scheduled_course_id', false);
+        }
+
+        DB::transaction(function () use ($enrollment, $courseToSwitchTo, $hasNotes, $notes): void {
+            $payload = [];
+
+            if ($courseToSwitchTo !== null) {
+                $payload['scheduled_course_id'] = $courseToSwitchTo->id;
+                $payload['module_id'] = $courseToSwitchTo->course->module_id;
+                $payload['student_career_id'] = $this->resolveStudentCareerId($enrollment->student, $courseToSwitchTo);
+            }
+
+            if ($hasNotes) {
+                $payload['notes'] = $this->userAccounts->normalizeNullableString($notes);
+            }
+
+            if ($payload !== []) {
+                $enrollment->update($payload);
+            }
+        });
+
+        return $enrollment->refresh();
+    }
+
+    /**
+     * Anula una matrícula en estado `preinscrito` desde el portal (transición a `anulado` liberando cupo).
+     */
+    public function cancelPortalPreEnrollment(Enrollment $enrollment, bool $hasNotes, mixed $notes): Enrollment
+    {
+        if ($enrollment->status !== EnrollmentStatus::PREINSCRITO) {
+            throw ValidationException::withMessages([
+                'enrollment' => 'Solo se pueden anular matrículas en estado preinscrito.',
+            ]);
+        }
+
+        $hasAttendances = Attendance::query()
+            ->where('scheduled_course_id', $enrollment->scheduled_course_id)
+            ->where('student_id', $enrollment->student_id)
+            ->exists();
+
+        if ($hasAttendances) {
+            throw ValidationException::withMessages([
+                'enrollment' => 'No se puede anular la preinscripción porque el estudiante ya tiene asistencias registradas en este curso.',
+            ]);
+        }
+
+        $payload = ['status' => EnrollmentStatus::ANULADO];
+        if ($hasNotes) {
+            $payload['notes'] = $this->userAccounts->normalizeNullableString($notes);
+        }
+
+        $enrollment->update($payload);
+
+        return $enrollment->refresh();
+    }
+
+    private function assertCourseOpenForPortalEnrollment(
+        ScheduledCourse $scheduledCourse,
+        string $todayInPeru,
+        string $errorField,
+    ): void {
+        if (! $scheduledCourse->branch->is_active) {
+            throw ValidationException::withMessages([
+                $errorField => 'La sede del curso seleccionado no se encuentra activa.',
+            ]);
+        }
+
+        if ($scheduledCourse->end_date->format('Y-m-d') < $todayInPeru) {
+            throw ValidationException::withMessages([
+                $errorField => 'No es posible preinscribirse en un curso que ya finalizó.',
+            ]);
+        }
+    }
+
+    private function resolveStudentCareerId(Student $student, ScheduledCourse $scheduledCourse): ?int
+    {
+        if ($scheduledCourse->course->module_id === null) {
+            return null;
+        }
+
+        $resolved = StudentCareer::query()
+            ->where('student_id', $student->id)
+            ->whereIn('status', [StudentCareerStatus::ACTIVO->value, StudentCareerStatus::EN_RESERVA->value])
+            ->whereHas('career.modules', fn (Builder $q) => $q->where('modules.id', $scheduledCourse->course->module_id))
+            ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [$scheduledCourse->branch_id])
+            ->value('id');
+
+        return $resolved !== null ? (int) $resolved : null;
     }
 
     private function assertAvailableCapacity(

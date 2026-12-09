@@ -35,7 +35,7 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, `404`, `422`, `500` sin cabecera `Accept: application/json`) y están listos para cambiar de `auth` (sesión web) a `auth:sanctum` en 1 línea.
 
 ```text
-🔌 API REST JSON (routes/api.php — 85 endpoints activos)
+🔌 API REST JSON (routes/api.php — 98 endpoints activos)
 │
 ├── 📁 /api/catalogo (Catálogo Público — Api\PublicCatalogController + PublicCatalogResource)
 │   └── GET  /api/catalogo                           🟢 [público + throttle:60,1] Oferta pública de solo lectura (`{ branches, careers, workshops }` con módulos ordenados, sedes activas y conteo de ambientes; sin datos personales).
@@ -45,9 +45,12 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 │   └── POST /api/auth/logout                        🟢 [auth] Cierra sesión, invalida cookie, regenera token CSRF y devuelve `{ message, redirect_to: "/" }`.
 │
 ├── 📁 /api/perfil (Perfil y Contraseña — Api\ProfileController + ProfileResource)
-│   ├── GET  /api/perfil                             🟢 [auth — cualquier rol] Datos del usuario autenticado + roles activos (`roles`, `staff`, `teacher`, `student`).
+│   ├── GET  /api/perfil                             🟢 [auth — cualquier rol] Datos del usuario autenticado + roles activos (`roles`: `staff`, `teacher`, `student`, `guardian`; incluye `student.can_self_enroll` y conteos de `guardian`).
 │   ├── PUT  /api/perfil                             🟢 [auth — solo cuenta propia] Actualiza `email`, `phone`, `birth_date` (ignora identidad legal, `username` y roles).
 │   └── PUT  /api/perfil/password                    🟢 [auth + throttle:10,1] Cambia contraseña validando `current_password`, `password` (`min:8`, `confirmed`, `different:current_password`).
+│
+├── 📁 /api/cursos-disponibles (Oferta Abierta — Api\AvailableCourseController + AvailableCourseResource)
+│   └── GET  /api/cursos-disponibles                 🟢 [auth — cualquier rol] Aperturas vigentes/próximas en sedes activas con horarios, `available_seats` e `is_full` (`?branch_id`, `?course_id`, `?module_id`, `?is_workshop`, `?only_with_seats=1`, `?search`, `?per_page`).
 │
 ├── 📁 /api/admin/kpi (Resumen & KPIs — Api\SummaryKpiController + SummaryKpiResource)
 │   └── GET  /api/admin/kpi                          🟢 [auth + Staff (Nivel 1–4) + sede] Getter único plano clave-valor con agregados SQL reales (`?branch_id`, `?date`).
@@ -153,14 +156,32 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 │   ├── GET    /api/docente/cursos                   🟢 [auth + Teacher activo] Lista únicamente los cursos aperturados del docente (`?status=all|vigente|programado|finalizado`, `?search`, `?per_page`).
 │   └── GET    /api/docente/cursos/{scheduledCourse} 🟢 [auth + Teacher titular] Detalle del curso, nómina activa/preinscrita y resumen acumulado de asistencia por alumno (anti-IDOR `403`).
 │
-└── 📁 /api/docente/asistencias (Api\Teacher\AttendanceController + AttendanceService)
-    ├── GET    /api/docente/asistencias/sesiones     🟢 [auth + Teacher activo] Lista sesiones vigentes del docente para una fecha (`?date`, `?status=all|en_curso|hoy`, `?search`).
-    ├── GET    /api/docente/asistencias/sesiones/{scheduledCourse} 🟢 [auth + Teacher titular] Nómina y estado de asistencia de una sesión propia en una fecha (`?date`, anti-IDOR `403`).
-    ├── GET    /api/docente/asistencias/buscar-dni   🟢 [auth + Teacher activo + throttle:60,1] Búsqueda de solo lectura por documento para registrar asistencias cruzadas.
-    ├── POST   /api/docente/asistencias              🟢 [auth + Teacher titular] Registra (`201`) o actualiza (`200`) asistencia individual o cruzada (fecha ≤ hoy Lima; anti-IDOR `403`).
-    ├── POST   /api/docente/asistencias/nomina       🟢 [auth + Teacher titular] Guarda pase de lista en lote dentro de `DB::transaction()` (anti-IDOR `403`).
-    └── PUT    /api/docente/asistencias/{attendance} 🟢 [auth + Teacher titular] Actualiza `status` y `notes` de una asistencia en curso propio (anti-IDOR `403`).
+├── 📁 /api/docente/asistencias (Api\Teacher\AttendanceController + AttendanceService)
+│   ├── GET    /api/docente/asistencias/sesiones     🟢 [auth + Teacher activo] Lista sesiones vigentes del docente para una fecha (`?date`, `?status=all|en_curso|hoy`, `?search`).
+│   ├── GET    /api/docente/asistencias/sesiones/{scheduledCourse} 🟢 [auth + Teacher titular] Nómina y estado de asistencia de una sesión propia en una fecha (`?date`, anti-IDOR `403`).
+│   ├── GET    /api/docente/asistencias/buscar-dni   🟢 [auth + Teacher activo + throttle:60,1] Búsqueda de solo lectura por documento para registrar asistencias cruzadas.
+│   ├── POST   /api/docente/asistencias              🟢 [auth + Teacher titular] Registra (`201`) o actualiza (`200`) asistencia individual o cruzada (fecha ≤ hoy Lima; anti-IDOR `403`).
+│   ├── POST   /api/docente/asistencias/nomina       🟢 [auth + Teacher titular] Guarda pase de lista en lote dentro de `DB::transaction()` (anti-IDOR `403`).
+│   └── PUT    /api/docente/asistencias/{attendance} 🟢 [auth + Teacher titular] Actualiza `status` y `notes` de una asistencia en curso propio (anti-IDOR `403`).
+│
+├── 📁 /api/estudiante (Portal Estudiante — Api\Student\PortalController + EnrollmentService + AttendanceService)
+│   ├── GET    /api/estudiante/cursos                🟢 [auth + Student activo] Lista matrículas propias con horarios, `can_self_enroll`, `can_modify` y `attendance_summary` (`?status`, `?search`, `?per_page`).
+│   ├── GET    /api/estudiante/cursos/{enrollment}   🟢 [auth + Student titular] Detalle de matrícula propia con horarios e historial cronológico `attendances[]` (anti-IDOR `403`).
+│   ├── GET    /api/estudiante/asistencias           🟢 [auth + Student activo] Historial global de asistencias con `summary` (`?scheduled_course_id`, `?status`, `?from`, `?to`, `?per_page`).
+│   ├── POST   /api/estudiante/matriculas            🟢 [auth + Student SIN apoderado] Crea (`201`) o reactiva (`200`) preinscripción (`status=preinscrito`) validando aforo y vigencia (`403` si tiene apoderado).
+│   ├── PUT    /api/estudiante/matriculas/{enrollment} 🟢 [auth + Student SIN apoderado] Cambia `scheduled_course_id` y/o `notes` mientras esté en `preinscrito` (`403` si tiene apoderado; `422` si ya es `activo`).
+│   └── DELETE /api/estudiante/matriculas/{enrollment} 🟢 [auth + Student SIN apoderado] Anula (`status=anulado`) preinscripción sin asistencias liberando vacante (`403` con apoderado; `422` si no es `preinscrito`).
+│
+└── 📁 /api/apoderado (Portal Apoderado — Api\Guardian\PortalController + EnrollmentService + AttendanceService)
+    ├── GET    /api/apoderado/estudiantes            🟢 [auth + Apoderado activo] Lista estudiantes representados con carreras, conteos y `can_enroll`.
+    ├── GET    /api/apoderado/estudiantes/{student}  🟢 [auth + Apoderado del alumno] Detalle del representado + sus matrículas (`can_modify`) y resumen de asistencias (anti-IDOR `403`).
+    ├── GET    /api/apoderado/estudiantes/{student}/asistencias 🟢 [auth + Apoderado del alumno] Historial de asistencias del representado con `summary` (`?scheduled_course_id`, `?status`, `?from`, `?to`, `?per_page`).
+    ├── POST   /api/apoderado/estudiantes/{student}/matriculas 🟢 [auth + Apoderado titular] Preinscribe al representado (`status=preinscrito`, `guardian_id=user.id`) validando aforo y vigencia (`201`/`200`).
+    ├── PUT    /api/apoderado/matriculas/{enrollment} 🟢 [auth + Apoderado autorizado] Cambia `scheduled_course_id` y/o `notes` mientras esté en `preinscrito` (`403` otro apoderado; `422` si ya es `activo`).
+    └── DELETE /api/apoderado/matriculas/{enrollment} 🟢 [auth + Apoderado autorizado] Anula (`status=anulado`) preinscripción sin asistencias liberando vacante (`403` otro apoderado; `422` si no es `preinscrito`).
 ```
+
+> 📘 **Guía detallada para Frontend (contratos JSON, multi-rol y banderas UI):** ver [`GUIA_FRONTEND_PORTALES.md`](./GUIA_FRONTEND_PORTALES.md).
 
 ---
 
@@ -169,7 +190,6 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 ```text
 🚧 PENDIENTES CONOCIDOS
 │
-├── 🔵 Portal Estudiante/Apoderado: `/api/mi/*` (horarios, cursos propios y de representados, historial de asistencias).
 ├── 🔵 Tokens API (Sanctum): cambiar `auth` → `auth:sanctum` si el frontend pasa a dominio/app independiente (los endpoints `/api/auth/login` y `/api/auth/logout` ya existen).
-└── 🔵 Vistas Frontend con API ya lista: Portal Docente (`/docente`), Docentes Admin, Staff, Carreras de Estudiantes, Mi Perfil (`/api/perfil`) y Sedes Inactivas.
+└── 🔵 Vistas Frontend con API ya lista: Portal Docente (`/docente`), Portal Estudiante (`/estudiante`), Portal Apoderado (`/apoderado`), Docentes Admin, Staff, Carreras de Estudiantes, Mi Perfil (`/api/perfil`) y Sedes Inactivas.
 ```

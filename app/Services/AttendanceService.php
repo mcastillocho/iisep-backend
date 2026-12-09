@@ -493,6 +493,131 @@ class AttendanceService
     }
 
     /**
+     * Resumen acumulado de asistencias de un estudiante agrupado por curso aperturado (sin N+1).
+     *
+     * @return array<int, array{total: int, presente: int, tardanza: int, falta: int, justificado: int}>
+     */
+    public function summarizeByStudentCourses(int $studentId): array
+    {
+        $rows = Attendance::query()
+            ->selectRaw('scheduled_course_id, status, COUNT(*) as aggregate_count')
+            ->where('student_id', $studentId)
+            ->groupBy('scheduled_course_id', 'status')
+            ->get();
+
+        /** @var array<int, array{total: int, presente: int, tardanza: int, falta: int, justificado: int}> $summaries */
+        $summaries = [];
+
+        foreach ($rows as $row) {
+            $courseId = (int) $row->scheduled_course_id;
+            if (! isset($summaries[$courseId])) {
+                $summaries[$courseId] = [
+                    'total' => 0,
+                    'presente' => 0,
+                    'tardanza' => 0,
+                    'falta' => 0,
+                    'justificado' => 0,
+                ];
+            }
+
+            $statusKey = $row->status->value;
+            $count = (int) $row->getAttribute('aggregate_count');
+
+            $summaries[$courseId][$statusKey] += $count;
+            $summaries[$courseId]['total'] += $count;
+        }
+
+        return $summaries;
+    }
+
+    /**
+     * Construye la consulta filtrada del historial de asistencias de un estudiante (reutilizable en estudiante y apoderado).
+     *
+     * @return Builder<Attendance>
+     */
+    public function queryStudentAttendances(
+        int $studentId,
+        ?int $scheduledCourseId = null,
+        ?string $status = null,
+        ?string $from = null,
+        ?string $to = null,
+    ): Builder {
+        $query = Attendance::query()
+            ->select([
+                'id',
+                'scheduled_course_id',
+                'student_id',
+                'date',
+                'status',
+                'registered_at',
+                'notes',
+                'origin_scheduled_course_id',
+            ])
+            ->where('student_id', $studentId)
+            ->with([
+                'scheduledCourse' => fn ($q) => $q->withTrashed()->select(['id', 'branch_id', 'course_id']),
+                'scheduledCourse.branch' => fn ($q) => $q->withTrashed()->select(['id', 'name']),
+                'scheduledCourse.course' => fn ($q) => $q->withTrashed()->select(['id', 'name']),
+                'originScheduledCourse' => fn ($q) => $q->withTrashed()->select(['id', 'course_id']),
+                'originScheduledCourse.course' => fn ($q) => $q->withTrashed()->select(['id', 'name']),
+            ]);
+
+        if ($scheduledCourseId !== null) {
+            $query->where(function (Builder $q) use ($scheduledCourseId): void {
+                $q->where('scheduled_course_id', $scheduledCourseId)
+                    ->orWhere('origin_scheduled_course_id', $scheduledCourseId);
+            });
+        }
+
+        if ($status !== null) {
+            $query->where('status', $status);
+        }
+
+        if ($from !== null) {
+            $query->whereDate('date', '>=', $from);
+        }
+
+        if ($to !== null) {
+            $query->whereDate('date', '<=', $to);
+        }
+
+        return $query->orderByDesc('date')->orderByDesc('id');
+    }
+
+    /**
+     * Resumen agregado de estados sobre una consulta filtrada de asistencias.
+     *
+     * @param  Builder<Attendance>  $query
+     * @return array{total: int, presente: int, tardanza: int, falta: int, justificado: int}
+     */
+    public function summarizeAttendanceQuery(Builder $query): array
+    {
+        $summary = [
+            'total' => 0,
+            'presente' => 0,
+            'tardanza' => 0,
+            'falta' => 0,
+            'justificado' => 0,
+        ];
+
+        $rows = (clone $query)
+            ->reorder()
+            ->selectRaw('status, COUNT(*) as aggregate_count')
+            ->groupBy('status')
+            ->get();
+
+        foreach ($rows as $row) {
+            $statusKey = $row->status->value;
+            $count = (int) $row->getAttribute('aggregate_count');
+
+            $summary[$statusKey] += $count;
+            $summary['total'] += $count;
+        }
+
+        return $summary;
+    }
+
+    /**
      * @param  Builder<ScheduledCourse>  $query
      * @return Builder<ScheduledCourse>
      */

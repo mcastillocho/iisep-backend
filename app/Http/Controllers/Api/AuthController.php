@@ -78,6 +78,7 @@ class AuthController extends Controller
                 'teacher:id,user_id,specialty',
                 'student:id,user_id,guardian_id',
             ])
+            ->withCount(['studentsAsGuardian', 'guardianEnrollments'])
             ->findOrFail($authUser->id);
 
         $redirectTo = $loadedUser->staff !== null

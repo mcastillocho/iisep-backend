@@ -111,6 +111,7 @@ class ProfileController extends Controller
                 'teacher:id,user_id,specialty',
                 'student:id,user_id,guardian_id',
             ])
+            ->withCount(['studentsAsGuardian', 'guardianEnrollments'])
             ->firstOrFail();
     }
 

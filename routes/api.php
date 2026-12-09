@@ -17,8 +17,11 @@ use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\TeacherController;
 use App\Http\Controllers\Api\Admin\WorkshopController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AvailableCourseController;
+use App\Http\Controllers\Api\Guardian\PortalController as GuardianPortalController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\PublicCatalogController;
+use App\Http\Controllers\Api\Student\PortalController as StudentPortalController;
 use App\Http\Controllers\Api\SummaryKpiController;
 use App\Http\Controllers\Api\Teacher\AttendanceController as TeacherAttendanceController;
 use App\Http\Controllers\Api\Teacher\CourseController as TeacherCourseController;
@@ -47,6 +50,11 @@ Route::middleware(['auth'])->prefix('perfil')->name('api.profile.')->group(funct
         ->middleware('throttle:10,1')
         ->name('password');
 });
+
+// Oferta de cursos aperturados disponibles para preinscripción (cualquier usuario autenticado)
+Route::get('/cursos-disponibles', AvailableCourseController::class)
+    ->middleware(['auth'])
+    ->name('api.available-courses');
 
 // API REST JSON del Panel Administrativo
 // Nota: actualmente usa sesión web (`auth`); al activar Sanctum basta cambiar a `auth:sanctum`.
@@ -181,4 +189,24 @@ Route::middleware(['auth'])->prefix('docente')->name('api.teacher.')->group(func
         Route::post('/nomina', [TeacherAttendanceController::class, 'storeRoster'])->name('bulk');
         Route::put('/{attendance}', [TeacherAttendanceController::class, 'update'])->whereNumber('attendance')->name('update');
     });
+});
+
+// API REST JSON del Portal Estudiante (usuarios con perfil Student activo)
+Route::middleware(['auth'])->prefix('estudiante')->name('api.student.')->group(function (): void {
+    Route::get('/cursos', [StudentPortalController::class, 'courses'])->name('courses.index');
+    Route::get('/cursos/{enrollment}', [StudentPortalController::class, 'showCourse'])->whereNumber('enrollment')->name('courses.show');
+    Route::get('/asistencias', [StudentPortalController::class, 'attendances'])->name('attendances.index');
+    Route::post('/matriculas', [StudentPortalController::class, 'storeEnrollment'])->name('enrollments.store');
+    Route::put('/matriculas/{enrollment}', [StudentPortalController::class, 'updateEnrollment'])->whereNumber('enrollment')->name('enrollments.update');
+    Route::delete('/matriculas/{enrollment}', [StudentPortalController::class, 'cancelEnrollment'])->whereNumber('enrollment')->name('enrollments.cancel');
+});
+
+// API REST JSON del Portal Apoderado (usuarios con estudiantes o matrículas representadas)
+Route::middleware(['auth'])->prefix('apoderado')->name('api.guardian.')->group(function (): void {
+    Route::get('/estudiantes', [GuardianPortalController::class, 'students'])->name('students.index');
+    Route::get('/estudiantes/{student}', [GuardianPortalController::class, 'showStudent'])->whereNumber('student')->name('students.show');
+    Route::get('/estudiantes/{student}/asistencias', [GuardianPortalController::class, 'studentAttendances'])->whereNumber('student')->name('students.attendances');
+    Route::post('/estudiantes/{student}/matriculas', [GuardianPortalController::class, 'storeEnrollment'])->whereNumber('student')->name('enrollments.store');
+    Route::put('/matriculas/{enrollment}', [GuardianPortalController::class, 'updateEnrollment'])->whereNumber('enrollment')->name('enrollments.update');
+    Route::delete('/matriculas/{enrollment}', [GuardianPortalController::class, 'cancelEnrollment'])->whereNumber('enrollment')->name('enrollments.cancel');
 });
