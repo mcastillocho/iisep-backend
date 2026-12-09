@@ -35,7 +35,7 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, `404`, `422`, `500` sin cabecera `Accept: application/json`) y están listos para cambiar de `auth` (sesión web) a `auth:sanctum` en 1 línea.
 
 ```text
-🔌 API REST JSON (routes/api.php — 77 endpoints activos)
+🔌 API REST JSON (routes/api.php — 85 endpoints activos)
 │
 ├── 📁 /api/catalogo (Catálogo Público — Api\PublicCatalogController + PublicCatalogResource)
 │   └── GET  /api/catalogo                           🟢 [público + throttle:60,1] Oferta pública de solo lectura (`{ branches, careers, workshops }` con módulos ordenados, sedes activas y conteo de ambientes; sin datos personales).
@@ -141,13 +141,25 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 │   ├── PUT    /api/admin/student-careers/{studentCareer} 🟢 [auth + Nivel 2–4 + sede] Cambia estado, fecha o traslada de sede (traslado exclusivo Admin).
 │   └── DELETE /api/admin/student-careers/{studentCareer} 🟢 [auth + SOLO Admin (Nivel 4)] SoftDelete (bloquea `422` si tiene matrículas vinculadas).
 │
-└── 📁 /api/admin/staff (Api\Admin\StaffController + StaffResource + StaffPosition)
-    ├── GET    /api/admin/staff                      🟢 [auth + SOLO Admin (Nivel 4)] Lista staff (`?branch_id`, `?position`, `?search`, `?include_inactive`, `?per_page`).
-    ├── GET    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin (Nivel 4)] Detalle + roles paralelos activos (`is_teacher`, `is_student`).
-    ├── POST   /api/admin/staff                      🟢 [auth + SOLO Admin (Nivel 4)] Crea `User` + `Staff` o vincula a usuario existente (`admin` fuerza `branch_id=null`). `201`.
-    ├── PUT    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin (Nivel 4)] Edita cargo/sede/datos con protección anti-lockout del último Admin.
-    ├── DELETE /api/admin/staff/{staff}              🟢 [auth + SOLO Admin (Nivel 4)] Baja lógica solo de `Staff` (bloquea auto-baja y baja del último Admin).
-    └── PATCH  /api/admin/staff/{staff}/reactivar    🟢 [auth + SOLO Admin (Nivel 4)] Reactiva staff dado de baja (`withTrashed`).
+├── 📁 /api/admin/staff (Api\Admin\StaffController + StaffResource + StaffPosition)
+│   ├── GET    /api/admin/staff                      🟢 [auth + SOLO Admin (Nivel 4)] Lista staff (`?branch_id`, `?position`, `?search`, `?include_inactive`, `?per_page`).
+│   ├── GET    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin (Nivel 4)] Detalle + roles paralelos activos (`is_teacher`, `is_student`).
+│   ├── POST   /api/admin/staff                      🟢 [auth + SOLO Admin (Nivel 4)] Crea `User` + `Staff` o vincula a usuario existente (`admin` fuerza `branch_id=null`). `201`.
+│   ├── PUT    /api/admin/staff/{staff}              🟢 [auth + SOLO Admin (Nivel 4)] Edita cargo/sede/datos con protección anti-lockout del último Admin.
+│   ├── DELETE /api/admin/staff/{staff}              🟢 [auth + SOLO Admin (Nivel 4)] Baja lógica solo de `Staff` (bloquea auto-baja y baja del último Admin).
+│   └── PATCH  /api/admin/staff/{staff}/reactivar    🟢 [auth + SOLO Admin (Nivel 4)] Reactiva staff dado de baja (`withTrashed`).
+│
+├── 📁 /api/docente/cursos (Api\Teacher\CourseController + ScheduledCourseResource + TeacherCourseDetailResource)
+│   ├── GET    /api/docente/cursos                   🟢 [auth + Teacher activo] Lista únicamente los cursos aperturados del docente (`?status=all|vigente|programado|finalizado`, `?search`, `?per_page`).
+│   └── GET    /api/docente/cursos/{scheduledCourse} 🟢 [auth + Teacher titular] Detalle del curso, nómina activa/preinscrita y resumen acumulado de asistencia por alumno (anti-IDOR `403`).
+│
+└── 📁 /api/docente/asistencias (Api\Teacher\AttendanceController + AttendanceService)
+    ├── GET    /api/docente/asistencias/sesiones     🟢 [auth + Teacher activo] Lista sesiones vigentes del docente para una fecha (`?date`, `?status=all|en_curso|hoy`, `?search`).
+    ├── GET    /api/docente/asistencias/sesiones/{scheduledCourse} 🟢 [auth + Teacher titular] Nómina y estado de asistencia de una sesión propia en una fecha (`?date`, anti-IDOR `403`).
+    ├── GET    /api/docente/asistencias/buscar-dni   🟢 [auth + Teacher activo + throttle:60,1] Búsqueda de solo lectura por documento para registrar asistencias cruzadas.
+    ├── POST   /api/docente/asistencias              🟢 [auth + Teacher titular] Registra (`201`) o actualiza (`200`) asistencia individual o cruzada (fecha ≤ hoy Lima; anti-IDOR `403`).
+    ├── POST   /api/docente/asistencias/nomina       🟢 [auth + Teacher titular] Guarda pase de lista en lote dentro de `DB::transaction()` (anti-IDOR `403`).
+    └── PUT    /api/docente/asistencias/{attendance} 🟢 [auth + Teacher titular] Actualiza `status` y `notes` de una asistencia en curso propio (anti-IDOR `403`).
 ```
 
 ---
@@ -157,7 +169,7 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 ```text
 🚧 PENDIENTES CONOCIDOS
 │
+├── 🔵 Portal Estudiante/Apoderado: `/api/mi/*` (horarios, cursos propios y de representados, historial de asistencias).
 ├── 🔵 Tokens API (Sanctum): cambiar `auth` → `auth:sanctum` si el frontend pasa a dominio/app independiente (los endpoints `/api/auth/login` y `/api/auth/logout` ya existen).
-├── 🔵 Vistas Frontend con API ya lista: Docentes, Staff, Carreras de Estudiantes, Mi Perfil (/api/perfil) y panel de Sedes Inactivas.
-└── 🔵 Portales por rol: /docente/* (mis cursos y asistencia) y /estudiante/* (horarios, notas y asistencias).
+└── 🔵 Vistas Frontend con API ya lista: Portal Docente (`/docente`), Docentes Admin, Staff, Carreras de Estudiantes, Mi Perfil (`/api/perfil`) y Sedes Inactivas.
 ```

@@ -7,8 +7,8 @@ Este documento resume la arquitectura actual del backend y panel administrativo 
 ## 1. Separación de Responsabilidades (4 Capas en API)
 
 - **`routes/web.php` + `AdminPageController`:** únicamente autentica (`auth + staff`), valida el alcance de sede en `/admin/sedes/{branch}` y renderiza el shell Inertia correspondiente sin consultar catálogos de base de datos.
-- **`routes/api.php` + `ForceJsonResponse`:** expone la API REST JSON (`/api/auth/*`, `/api/catalogo`, `/api/perfil/*`, `/api/admin/*`) lista para paneles web y futuros clientes SPA/móviles.
-- **Capa 1 — `App\Http\Requests\Api\Admin\*` (`FormRequest`):** valida formato/tipos de entrada HTTP (`rules()`, `messages()`) y verifica autorización por rol/sede (`authorize()`) antes de validar, garantizando `403` antes que `422`.
+- **`routes/api.php` + `ForceJsonResponse`:** expone la API REST JSON (`/api/auth/*`, `/api/catalogo`, `/api/perfil/*`, `/api/admin/*`, `/api/docente/*`) lista para paneles web y futuros clientes SPA/móviles.
+- **Capa 1 — `App\Http\Requests\Api\{Admin,Teacher}\*` (`FormRequest`):** valida formato/tipos de entrada HTTP (`rules()`, `messages()`) y verifica autorización por rol/sede/titularidad (`authorize()`) antes de validar, garantizando `403` antes que `422`.
 - **Capa 2 — `App\Http\Controllers\Api\*` (Controladores finos):** reciben la petición HTTP, aplican filtros/paginación de consulta (`index`/`show`), delegan escrituras e invariantes al servicio y devuelven respuestas JSON con `JsonResource`.
 - **Capa 3 — `App\Services\*` (Servicios de dominio):** concentran invariantes de negocio (`ValidationException`), transacciones multi-tabla (`DB::transaction()`), cálculos de horarios/cupos/estados y reglas reutilizables entre distintos portales (admin, docente, estudiante/apoderado).
 - **Capa 4 — `App\Http\Resources\*` (`JsonResource`):** serializan el contrato JSON estable para cada recurso y contexto de pantalla.
@@ -36,25 +36,23 @@ app/
 │   │   │   ├── ProfileController.php      # /api/perfil y /api/perfil/password
 │   │   │   ├── PublicCatalogController.php# /api/catalogo
 │   │   │   ├── SummaryKpiController.php   # /api/admin/kpi
-│   │   │   └── Admin/                     # 14 controladores REST (12 CRUD + 2 contextos de pantalla)
+│   │   │   ├── Admin/                     # 14 controladores REST (12 CRUD + 2 contextos de pantalla)
+│   │   │   └── Teacher/                   # CourseController, AttendanceController (/api/docente/*)
 │   │   └── Auth/
 │   │       └── AuthenticatedSessionController.php
 │   ├── Middleware/
 │   │   ├── ForceJsonResponse.php          # Garantiza respuestas JSON en /api/*
 │   │   └── HandleInertiaRequests.php
 │   ├── Requests/
-│   │   └── Api/Admin/
-│   │       ├── Attendance/                # StoreAttendanceRequest, StoreAttendanceRosterRequest, UpdateAttendanceRequest
-│   │       ├── Enrollment/                # StoreEnrollmentRequest, UpdateEnrollmentStatusRequest
-│   │       ├── ScheduledCourse/           # StoreScheduledCourseRequest, UpdateScheduledCourseRequest
-│   │       ├── Staff/                     # StoreStaffRequest, UpdateStaffRequest
-│   │       ├── Student/                   # StoreStudentRequest, UpdateStudentRequest
-│   │       ├── StudentCareer/             # StoreStudentCareerRequest, UpdateStudentCareerRequest
-│   │       └── Teacher/                   # StoreTeacherRequest, UpdateTeacherRequest
+│   │   └── Api/
+│   │       ├── Admin/                     # 15 FormRequests (Attendance, Enrollment, ScheduledCourse, Staff, Student, StudentCareer, Teacher)
+│   │       └── Teacher/Attendance/        # StoreTeacherAttendanceRequest, StoreTeacherAttendanceRosterRequest, UpdateTeacherAttendanceRequest
 │   └── Resources/
 │       ├── ProfileResource.php
 │       ├── PublicCatalogResource.php
-│       └── Admin/                         # 16 JsonResources tipados (incluyendo AcademicOfferContextResource y EnrollmentContextResource)
+│       ├── Admin/                         # 16 JsonResources tipados (incluyendo AcademicOfferContextResource y EnrollmentContextResource)
+│       └── Teacher/
+│           └── TeacherCourseDetailResource.php
 └── Services/
     ├── AttendanceService.php              # Cálculo de sesiones, registro individual/masivo y métricas
     ├── EnrollmentService.php              # Inscripciones, cupos, resolución de alumno/carrera/apoderado y estados
@@ -88,6 +86,7 @@ resources/js/
 tests/Feature/
 ├── Admin/                                 # 15 suites Pest para /api/admin/*
 ├── Api/                                   # AuthTest, ProfileTest y PublicCatalogTest
+├── Teacher/                               # TeacherPortalTest (/api/docente/*)
 └── Web/Admin/
     └── AdminPagesTest.php                 # Suite Pest para shells Inertia y acceso auth+staff
 ```

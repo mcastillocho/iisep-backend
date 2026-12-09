@@ -65,39 +65,14 @@ class AttendanceController extends Controller
             $branchFilterId = $requestedBranchId;
         }
 
-        $sessions = $this->attendances
-            ->querySessionsForDate($targetDate, $branchFilterId, $search)
-            ->map(fn (ScheduledCourse $scheduledCourse): array => (new AttendanceSessionResource($scheduledCourse, $targetDate, $nowInPeru))->toArray($request));
+        $sessions = array_values(
+            $this->attendances
+                ->querySessionsForDate($targetDate, $branchFilterId, $search)
+                ->map(fn (ScheduledCourse $scheduledCourse): array => (new AttendanceSessionResource($scheduledCourse, $targetDate, $nowInPeru))->toArray($request))
+                ->all()
+        );
 
-        if ($statusFilter === 'en_curso') {
-            $sessions = $sessions->filter(fn (array $item): bool => (bool) $item['is_currently_active']);
-        } elseif ($statusFilter === 'hoy') {
-            $sessions = $sessions->filter(fn (array $item): bool => (bool) $item['is_today']);
-        }
-
-        $sorted = $sessions
-            ->sort(function (array $a, array $b): int {
-                $activeCmp = ((int) $b['is_currently_active']) <=> ((int) $a['is_currently_active']);
-                if ($activeCmp !== 0) {
-                    return $activeCmp;
-                }
-
-                $todayCmp = ((int) $b['is_today']) <=> ((int) $a['is_today']);
-                if ($todayCmp !== 0) {
-                    return $todayCmp;
-                }
-
-                $timeA = $a['start_time'] ?? '99:99';
-                $timeB = $b['start_time'] ?? '99:99';
-                $timeCmp = strcmp((string) $timeA, (string) $timeB);
-                if ($timeCmp !== 0) {
-                    return $timeCmp;
-                }
-
-                return ((int) $a['id']) <=> ((int) $b['id']);
-            })
-            ->values()
-            ->all();
+        $sorted = $this->attendances->filterAndSortSessionPayloads($sessions, $statusFilter);
 
         return response()->json([
             'date' => $targetDate,

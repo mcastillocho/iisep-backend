@@ -20,6 +20,8 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\PublicCatalogController;
 use App\Http\Controllers\Api\SummaryKpiController;
+use App\Http\Controllers\Api\Teacher\AttendanceController as TeacherAttendanceController;
+use App\Http\Controllers\Api\Teacher\CourseController as TeacherCourseController;
 use Illuminate\Support\Facades\Route;
 
 // Catálogo público de oferta académica para la landing (solo lectura, sin datos personales)
@@ -159,5 +161,24 @@ Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function
         Route::put('/{staff}', [StaffController::class, 'update'])->whereNumber('staff')->name('update');
         Route::delete('/{staff}', [StaffController::class, 'destroy'])->whereNumber('staff')->name('destroy');
         Route::patch('/{staff}/reactivar', [StaffController::class, 'restore'])->withTrashed()->whereNumber('staff')->name('restore');
+    });
+});
+
+// API REST JSON del Portal Docente (solo usuarios con perfil Teacher activo; anti-IDOR por teacher_id)
+Route::middleware(['auth'])->prefix('docente')->name('api.teacher.')->group(function (): void {
+    Route::prefix('cursos')->name('courses.')->group(function (): void {
+        Route::get('/', [TeacherCourseController::class, 'index'])->name('index');
+        Route::get('/{scheduledCourse}', [TeacherCourseController::class, 'show'])->whereNumber('scheduledCourse')->name('show');
+    });
+
+    Route::prefix('asistencias')->name('attendances.')->group(function (): void {
+        Route::get('/sesiones', [TeacherAttendanceController::class, 'sessions'])->name('sessions');
+        Route::get('/sesiones/{scheduledCourse}', [TeacherAttendanceController::class, 'roster'])->whereNumber('scheduledCourse')->name('roster');
+        Route::get('/buscar-dni', [TeacherAttendanceController::class, 'searchByDni'])
+            ->middleware('throttle:60,1')
+            ->name('search-student');
+        Route::post('/', [TeacherAttendanceController::class, 'store'])->name('store');
+        Route::post('/nomina', [TeacherAttendanceController::class, 'storeRoster'])->name('bulk');
+        Route::put('/{attendance}', [TeacherAttendanceController::class, 'update'])->whereNumber('attendance')->name('update');
     });
 });

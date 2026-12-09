@@ -411,6 +411,88 @@ class AttendanceService
     }
 
     /**
+     * Filtra (all|en_curso|hoy) y ordena payloads serializados de sesiones para admin y docente.
+     *
+     * @param  list<array<string, mixed>>  $sessions
+     * @return list<array<string, mixed>>
+     */
+    public function filterAndSortSessionPayloads(array $sessions, string $statusFilter = 'all'): array
+    {
+        if ($statusFilter === 'en_curso') {
+            $sessions = array_values(array_filter(
+                $sessions,
+                static fn (array $item): bool => (bool) ($item['is_currently_active'] ?? false)
+            ));
+        } elseif ($statusFilter === 'hoy') {
+            $sessions = array_values(array_filter(
+                $sessions,
+                static fn (array $item): bool => (bool) ($item['is_today'] ?? false)
+            ));
+        }
+
+        usort($sessions, static function (array $a, array $b): int {
+            $activeCmp = ((int) ($b['is_currently_active'] ?? false)) <=> ((int) ($a['is_currently_active'] ?? false));
+            if ($activeCmp !== 0) {
+                return $activeCmp;
+            }
+
+            $todayCmp = ((int) ($b['is_today'] ?? false)) <=> ((int) ($a['is_today'] ?? false));
+            if ($todayCmp !== 0) {
+                return $todayCmp;
+            }
+
+            $timeA = (string) ($a['start_time'] ?? '99:99');
+            $timeB = (string) ($b['start_time'] ?? '99:99');
+            $timeCmp = strcmp($timeA, $timeB);
+            if ($timeCmp !== 0) {
+                return $timeCmp;
+            }
+
+            return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
+        });
+
+        return $sessions;
+    }
+
+    /**
+     * Resumen acumulado de asistencias por estudiante para un curso aperturado (sin consultas N+1).
+     *
+     * @return array<int, array{total: int, presente: int, tardanza: int, falta: int, justificado: int}>
+     */
+    public function summarizeByCourseStudents(int $scheduledCourseId): array
+    {
+        $rows = Attendance::query()
+            ->selectRaw('student_id, status, COUNT(*) as aggregate_count')
+            ->where('scheduled_course_id', $scheduledCourseId)
+            ->groupBy('student_id', 'status')
+            ->get();
+
+        /** @var array<int, array{total: int, presente: int, tardanza: int, falta: int, justificado: int}> $summaries */
+        $summaries = [];
+
+        foreach ($rows as $row) {
+            $studentId = (int) $row->student_id;
+            if (! isset($summaries[$studentId])) {
+                $summaries[$studentId] = [
+                    'total' => 0,
+                    'presente' => 0,
+                    'tardanza' => 0,
+                    'falta' => 0,
+                    'justificado' => 0,
+                ];
+            }
+
+            $statusKey = $row->status->value;
+            $count = (int) $row->getAttribute('aggregate_count');
+
+            $summaries[$studentId][$statusKey] += $count;
+            $summaries[$studentId]['total'] += $count;
+        }
+
+        return $summaries;
+    }
+
+    /**
      * @param  Builder<ScheduledCourse>  $query
      * @return Builder<ScheduledCourse>
      */
