@@ -32,18 +32,18 @@ Route::get('/catalogo', PublicCatalogController::class)
     ->middleware('throttle:60,1')
     ->name('api.catalog');
 
-// Autenticación API JSON (preparada para migrar a Sanctum sin cambiar el contrato)
+// Autenticación API JSON (Sanctum híbrido: sesión cookie SPA o token Bearer con `device_name`)
 Route::prefix('auth')->name('api.auth.')->group(function (): void {
     Route::post('/login', [AuthController::class, 'login'])
         ->middleware('throttle:20,1')
         ->name('login');
     Route::post('/logout', [AuthController::class, 'logout'])
-        ->middleware('auth')
+        ->middleware('auth:sanctum')
         ->name('logout');
 });
 
 // Perfil y seguridad de cuenta (cualquier usuario autenticado: Staff, Docente, Estudiante o Apoderado)
-Route::middleware(['auth'])->prefix('perfil')->name('api.profile.')->group(function (): void {
+Route::middleware(['auth:sanctum'])->prefix('perfil')->name('api.profile.')->group(function (): void {
     Route::get('/', [ProfileController::class, 'show'])->name('show');
     Route::put('/', [ProfileController::class, 'update'])->name('update');
     Route::put('/password', [ProfileController::class, 'updatePassword'])
@@ -53,12 +53,11 @@ Route::middleware(['auth'])->prefix('perfil')->name('api.profile.')->group(funct
 
 // Oferta de cursos aperturados disponibles para preinscripción (cualquier usuario autenticado)
 Route::get('/cursos-disponibles', AvailableCourseController::class)
-    ->middleware(['auth'])
+    ->middleware(['auth:sanctum'])
     ->name('api.available-courses');
 
-// API REST JSON del Panel Administrativo
-// Nota: actualmente usa sesión web (`auth`); al activar Sanctum basta cambiar a `auth:sanctum`.
-Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function (): void {
+// API REST JSON del Panel Administrativo (Sanctum híbrido: cookie SPA o Bearer token)
+Route::middleware(['auth:sanctum'])->prefix('admin')->name('api.admin.')->group(function (): void {
     Route::get('/kpi', SummaryKpiController::class)->name('kpi');
     Route::get('/oferta-academica/contexto', AcademicOfferContextController::class)->name('academic-offer.context');
 
@@ -173,7 +172,7 @@ Route::middleware(['auth'])->prefix('admin')->name('api.admin.')->group(function
 });
 
 // API REST JSON del Portal Docente (solo usuarios con perfil Teacher activo; anti-IDOR por teacher_id)
-Route::middleware(['auth'])->prefix('docente')->name('api.teacher.')->group(function (): void {
+Route::middleware(['auth:sanctum'])->prefix('docente')->name('api.teacher.')->group(function (): void {
     Route::prefix('cursos')->name('courses.')->group(function (): void {
         Route::get('/', [TeacherCourseController::class, 'index'])->name('index');
         Route::get('/{scheduledCourse}', [TeacherCourseController::class, 'show'])->whereNumber('scheduledCourse')->name('show');
@@ -192,7 +191,7 @@ Route::middleware(['auth'])->prefix('docente')->name('api.teacher.')->group(func
 });
 
 // API REST JSON del Portal Estudiante (usuarios con perfil Student activo)
-Route::middleware(['auth'])->prefix('estudiante')->name('api.student.')->group(function (): void {
+Route::middleware(['auth:sanctum'])->prefix('estudiante')->name('api.student.')->group(function (): void {
     Route::get('/cursos', [StudentPortalController::class, 'courses'])->name('courses.index');
     Route::get('/cursos/{enrollment}', [StudentPortalController::class, 'showCourse'])->whereNumber('enrollment')->name('courses.show');
     Route::get('/asistencias', [StudentPortalController::class, 'attendances'])->name('attendances.index');
@@ -202,7 +201,7 @@ Route::middleware(['auth'])->prefix('estudiante')->name('api.student.')->group(f
 });
 
 // API REST JSON del Portal Apoderado (usuarios con estudiantes o matrículas representadas)
-Route::middleware(['auth'])->prefix('apoderado')->name('api.guardian.')->group(function (): void {
+Route::middleware(['auth:sanctum'])->prefix('apoderado')->name('api.guardian.')->group(function (): void {
     Route::get('/estudiantes', [GuardianPortalController::class, 'students'])->name('students.index');
     Route::get('/estudiantes/{student}', [GuardianPortalController::class, 'showStudent'])->whereNumber('student')->name('students.show');
     Route::get('/estudiantes/{student}/asistencias', [GuardianPortalController::class, 'studentAttendances'])->whereNumber('student')->name('students.attendances');

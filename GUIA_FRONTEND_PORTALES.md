@@ -39,7 +39,9 @@ Al iniciar sesión (`POST /api/auth/login`) o consultar el perfil (`GET /api/per
   - Si `student.can_self_enroll === false` (tiene apoderado asignado, ej. menor de edad): mostrar modo **solo consulta** (cursos, horarios y asistencias) e indicar que las matrículas las gestiona su apoderado.
 - `roles.includes('guardian')` → mostrar acceso al **Portal Apoderado** (usa `/api/apoderado/*`).
 
-> **Importante:** Todas las peticiones `POST`/`PUT`/`DELETE` usan `Accept: application/json` y el token CSRF (`X-XSRF-TOKEN`) ya gestionado automáticamente por `resources/js/lib/api.ts`.
+> **Autenticación Sanctum (híbrida):**
+> - **Modo Web / SPA (mismo dominio o subdominio en `SANCTUM_STATEFUL_DOMAINS`):** enviar `POST /api/auth/login` con `{ login, password, remember? }` (sin `device_name`). Si la SPA corre en otro puerto/subdominio, primero llamar a `GET /sanctum/csrf-cookie` con `credentials: 'include'`. En este repo, `resources/js/lib/api.ts` ya gestiona `Accept: application/json` y `X-XSRF-TOKEN`.
+> - **Modo Token Bearer (app móvil, Postman o frontend en dominio distinto):** enviar `POST /api/auth/login` con `{ login, password, device_name: "mi-app-web" }`. La respuesta incluirá `token` y `token_type: "Bearer"`. En cada petición posterior enviar `Authorization: Bearer <token>` (sin cookies ni CSRF). `POST /api/auth/logout` revoca únicamente el token de ese dispositivo.
 
 ---
 

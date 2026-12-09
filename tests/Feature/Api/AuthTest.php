@@ -124,3 +124,79 @@ it('cierra sesión vía /api/auth/logout y exige autenticación para invitados',
 
     $this->assertGuest();
 });
+
+it('emite token Sanctum Bearer cuando se envía device_name, permite consumir API protegida y revoca solo ese dispositivo en logout', function () {
+    $user = makeAuthUser('token_student', 'token_student@iisep.test', '72220006');
+    Student::query()->create(['user_id' => $user->id]);
+
+    // 1. Login desde dispositivo A con device_name -> devuelve token Bearer sin sesión cookie
+    $loginA = $this->postJson('/api/auth/login', [
+        'login' => 'token_student',
+        'password' => 'Secret123!',
+        'device_name' => 'android-pixel',
+    ]);
+
+    $loginA->assertOk()
+        ->assertJsonPath('token_type', 'Bearer')
+        ->assertJsonPath('user.username', 'token_student')
+        ->assertJsonPath('user.roles', ['student'])
+        ->assertJsonStructure(['message', 'token', 'token_type', 'redirect_to', 'user']);
+
+    $tokenA = (string) $loginA->json('token');
+    expect($tokenA)->not->toBeEmpty();
+
+    // 2. Login desde dispositivo B
+    $tokenB = (string) $this->postJson('/api/auth/login', [
+        'login' => 'token_student@iisep.test',
+        'password' => 'Secret123!',
+        'device_name' => 'web-externo',
+    ])->assertOk()->json('token');
+
+    expect($user->tokens()->count())->toBe(2);
+
+    // 3. Consumir endpoints protegidos usando Authorization: Bearer <token>
+    $this->withToken($tokenA)
+        ->getJson('/api/perfil')
+        ->assertOk()
+        ->assertJsonPath('data.username', 'token_student');
+
+    $this->withToken($tokenA)
+        ->getJson('/api/estudiante/cursos')
+        ->assertOk()
+        ->assertJsonPath('can_self_enroll', true);
+
+    // 4. Logout con token A revoca únicamente token A (token B sigue vivo)
+    $this->withToken($tokenA)
+        ->postJson('/api/auth/logout')
+        ->assertOk()
+        ->assertJsonPath('redirect_to', '/');
+
+    expect($user->tokens()->count())->toBe(1);
+
+    // Limpiar usuario cacheado en el guard para simular una petición HTTP nueva
+    app('auth')->forgetGuards();
+
+    $this->withToken($tokenA)
+        ->getJson('/api/perfil')
+        ->assertUnauthorized();
+
+    app('auth')->forgetGuards();
+
+    $this->withToken($tokenB)
+        ->getJson('/api/perfil')
+        ->assertOk()
+        ->assertJsonPath('data.username', 'token_student');
+});
+
+it('rechaza credenciales inválidas o cuenta eliminada al solicitar token con device_name sin crear tokens', function () {
+    $user = makeAuthUser('deleted_token', 'deleted_token@iisep.test', '72220007');
+    $user->delete();
+
+    $this->postJson('/api/auth/login', [
+        'login' => 'deleted_token',
+        'password' => 'Secret123!',
+        'device_name' => 'mobile-app',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['login']);
+
+    expect($user->tokens()->count())->toBe(0);
+});

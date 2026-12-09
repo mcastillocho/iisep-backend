@@ -2,15 +2,11 @@
 
 use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\HandleInertiaRequests;
-use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
-use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
-use Illuminate\Session\Middleware\StartSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,20 +16,20 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Confía en las cabeceras X-Forwarded-* del proxy reverso (Cloudflare -> Nginx Docker -> PHP-FPM)
+        // para preservar HTTPS y la IP real del cliente en RateLimiter/throttle.
+        $middleware->trustProxies(at: '*');
+
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 
-        // Prepara /api/* para responder siempre JSON (incl. 401/403/404/422/500)
-        // leyendo temporalmente la sesión web actual sin pasar por HandleInertiaRequests.
-        // Al migrar a Sanctum con tokens, bastará con retirar los 4 middlewares de sesión/cookie.
+        // Sanctum híbrido: cookies HttpOnly + CSRF para SPA en SANCTUM_STATEFUL_DOMAINS,
+        // y autenticación stateless por Authorization: Bearer <token> para apps móviles o clientes externos.
+        $middleware->statefulApi();
         $middleware->api(prepend: [
             ForceJsonResponse::class,
-            EncryptCookies::class,
-            AddQueuedCookiesToResponse::class,
-            StartSession::class,
-            ValidateCsrfToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

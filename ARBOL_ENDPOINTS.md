@@ -30,9 +30,9 @@ Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageC
 
 ---
 
-## 2. API REST JSON (`routes/api.php` + `ForceJsonResponse`)
+## 2. API REST JSON (`routes/api.php` + `ForceJsonResponse` + `auth:sanctum`)
 
-Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, `404`, `422`, `500` sin cabecera `Accept: application/json`) y están listos para cambiar de `auth` (sesión web) a `auth:sanctum` en 1 línea.
+Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, `404`, `422`, `500` sin cabecera `Accept: application/json`) y operan con **Laravel Sanctum en modo híbrido** (`statefulApi()`): cookies `HttpOnly` + CSRF para clientes web en `SANCTUM_STATEFUL_DOMAINS`, o `Authorization: Bearer <token>` para apps móviles / clientes externos.
 
 ```text
 🔌 API REST JSON (routes/api.php — 98 endpoints activos)
@@ -40,9 +40,9 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 ├── 📁 /api/catalogo (Catálogo Público — Api\PublicCatalogController + PublicCatalogResource)
 │   └── GET  /api/catalogo                           🟢 [público + throttle:60,1] Oferta pública de solo lectura (`{ branches, careers, workshops }` con módulos ordenados, sedes activas y conteo de ambientes; sin datos personales).
 │
-├── 📁 /api/auth (Autenticación — Api\AuthController + ProfileResource)
-│   ├── POST /api/auth/login                         🟢 [público + throttle:20,1 + RateLimiter 5/min] Inicia sesión por `username` o `email`, regenera sesión y devuelve `{ message, redirect_to, user: ProfileResource }`. `422` credenciales inválidas / `429` límite excedido.
-│   └── POST /api/auth/logout                        🟢 [auth] Cierra sesión, invalida cookie, regenera token CSRF y devuelve `{ message, redirect_to: "/" }`.
+├── 📁 /api/auth (Autenticación Sanctum Híbrida — Api\AuthController + ProfileResource)
+│   ├── POST /api/auth/login                         🟢 [público + throttle:20,1 + RateLimiter 5/min] Inicia sesión por `username` o `email`. Sin `device_name`: sesión SPA por cookie (`{ message, redirect_to, user }`). Con `device_name`: emite token Sanctum (`{ message, token, token_type: "Bearer", redirect_to, user }`). `422` credenciales inválidas / `429` límite excedido.
+│   └── POST /api/auth/logout                        🟢 [auth:sanctum] Si entró por Bearer revoca solo el token actual; si entró por cookie invalida sesión y regenera CSRF (`{ message, redirect_to: "/" }`).
 │
 ├── 📁 /api/perfil (Perfil y Contraseña — Api\ProfileController + ProfileResource)
 │   ├── GET  /api/perfil                             🟢 [auth — cualquier rol] Datos del usuario autenticado + roles activos (`roles`: `staff`, `teacher`, `student`, `guardian`; incluye `student.can_self_enroll` y conteos de `guardian`).
@@ -190,6 +190,5 @@ Todos los endpoints bajo `/api/*` responden siempre JSON (incluso `401`, `403`, 
 ```text
 🚧 PENDIENTES CONOCIDOS
 │
-├── 🔵 Tokens API (Sanctum): cambiar `auth` → `auth:sanctum` si el frontend pasa a dominio/app independiente (los endpoints `/api/auth/login` y `/api/auth/logout` ya existen).
 └── 🔵 Vistas Frontend con API ya lista: Portal Docente (`/docente`), Portal Estudiante (`/estudiante`), Portal Apoderado (`/apoderado`), Docentes Admin, Staff, Carreras de Estudiantes, Mi Perfil (`/api/perfil`) y Sedes Inactivas.
 ```
