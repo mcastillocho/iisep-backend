@@ -628,11 +628,14 @@ class DatabaseSeeder extends Seeder
         // ==========================================
         // 7. ADMISIÓN A CARRERAS (STUDENT CAREERS)
         // ==========================================
+        $today = Carbon::now('America/Lima')->startOfDay();
+        $admissionDate = $today->copy()->subMonths(3)->startOfMonth();
+
         $scDiego = StudentCareer::create([
             'student_id' => $studentDiego->id,
             'career_id' => $carreraComputacion->id,
             'branch_id' => $sedeComas->id,
-            'admission_date' => Carbon::parse('2026-03-01'),
+            'admission_date' => $admissionDate,
             'status' => StudentCareerStatus::ACTIVO,
         ]);
 
@@ -640,7 +643,7 @@ class DatabaseSeeder extends Seeder
             'student_id' => $studentValeria->id,
             'career_id' => $carreraComputacion->id,
             'branch_id' => $sedePuentePiedra->id,
-            'admission_date' => Carbon::parse('2026-03-01'),
+            'admission_date' => $admissionDate,
             'status' => StudentCareerStatus::ACTIVO,
         ]);
 
@@ -648,7 +651,7 @@ class DatabaseSeeder extends Seeder
             'student_id' => $studentKevin->id,
             'career_id' => $carreraComputacion->id,
             'branch_id' => $sedeComas->id,
-            'admission_date' => Carbon::parse('2026-03-01'),
+            'admission_date' => $admissionDate,
             'status' => StudentCareerStatus::ACTIVO,
         ]);
 
@@ -656,7 +659,7 @@ class DatabaseSeeder extends Seeder
             'student_id' => $studentGabriela->id,
             'career_id' => $carreraLogistica->id,
             'branch_id' => $sedeComas->id,
-            'admission_date' => Carbon::parse('2026-03-01'),
+            'admission_date' => $admissionDate,
             'status' => StudentCareerStatus::ACTIVO,
         ]);
 
@@ -664,101 +667,110 @@ class DatabaseSeeder extends Seeder
             'student_id' => $studentMariaElena->id,
             'career_id' => $carreraGastronomia->id,
             'branch_id' => $sedePuentePiedra->id,
-            'admission_date' => Carbon::parse('2026-03-01'),
+            'admission_date' => $admissionDate,
             'status' => StudentCareerStatus::ACTIVO,
         ]);
 
         // ==========================================
-        // 8. APERTURA DE CURSOS Y AULAS (SCHEDULED COURSES)
+        // 8. APERTURA DE CURSOS Y AULAS (SCHEDULED COURSES — FECHAS DINÁMICAS)
         // ==========================================
-        // 8.1 Sede Comas: Hardware y Ensamblaje
+        $activeStart = $today->copy()->subWeeks(2);
+        $activeEnd4w = $today->copy()->addWeeks(4);
+        $activeEnd6w = $today->copy()->addWeeks(6);
+        $upcomingStart = $today->copy()->addDays(7);
+        $upcomingEnd4w = $upcomingStart->copy()->addWeeks(4);
+        $upcomingEnd6w = $upcomingStart->copy()->addWeeks(6);
+        $pastStart = $today->copy()->subWeeks(8);
+        $pastEnd = $today->copy()->subWeeks(2);
+
+        // 8.1 Sede Comas: Hardware y Ensamblaje (Vigente)
         $progHardwareComas = ScheduledCourse::create([
             'branch_id' => $sedeComas->id,
             'course_id' => $cursoHardware->id,
             'teacher_id' => $teacherRojas->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-10-31'),
+            'start_date' => $activeStart,
+            'end_date' => $activeEnd4w,
         ]);
 
-        // 8.2 Sede Comas: Excel Avanzado (Ofimática)
+        // 8.2 Sede Comas: Excel Avanzado (Vigente)
         $progExcelComas = ScheduledCourse::create([
             'branch_id' => $sedeComas->id,
             'course_id' => $cursoExcel->id,
             'teacher_id' => $teacherRojas->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-10-31'),
+            'start_date' => $activeStart,
+            'end_date' => $activeEnd4w,
         ]);
 
-        // 8.3 Sede Comas: Reparación de Celulares y Tablets
+        // 8.3 Sede Comas: Reparación de Celulares y Tablets (Vigente)
         $progCelularesComas = ScheduledCourse::create([
             'branch_id' => $sedeComas->id,
             'course_id' => $tallerCelulares->id,
             'teacher_id' => $teacherRojas->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-11-25'),
+            'start_date' => $activeStart,
+            'end_date' => $activeEnd6w,
         ]);
 
-        // 8.4 Sede Comas: Operaciones de Caja y Arqueo
+        // 8.4 Sede Comas: Operaciones de Caja y Arqueo (Vigente)
         $progCajaComas = ScheduledCourse::create([
             'branch_id' => $sedeComas->id,
             'course_id' => $cursoCaja->id,
             'teacher_id' => $teacherHuaman->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-10-31'),
+            'start_date' => $activeStart,
+            'end_date' => $activeEnd4w,
         ]);
 
-        // 8.5 Sede Comas: Masas Básicas y Bizcochuelos
+        // 8.5 Sede Comas: Masas Básicas y Bizcochuelos (Vigente)
         $progMasasComas = ScheduledCourse::create([
             'branch_id' => $sedeComas->id,
             'course_id' => $cursoMasas->id,
             'teacher_id' => $teacherVega->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-11-15'),
+            'start_date' => $activeStart,
+            'end_date' => $activeEnd6w,
         ]);
 
-        // 8.6 Sede Puente Piedra: Taller de Barber Shop
+        // 8.6 Sede Puente Piedra: Taller de Barber Shop (Vigente)
         $progBarberPuentePiedra = ScheduledCourse::create([
             'branch_id' => $sedePuentePiedra->id,
             'course_id' => $tallerBarber->id,
             'teacher_id' => $teacherGomez->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-11-15'),
+            'start_date' => $activeStart,
+            'end_date' => $activeEnd6w,
         ]);
 
-        // 8.7 Sede Puente Piedra: Taller de Uñas Acrílicas
+        // 8.7 Sede Puente Piedra: Taller de Uñas Acrílicas (Vigente)
         $progUnasPuentePiedra = ScheduledCourse::create([
             'branch_id' => $sedePuentePiedra->id,
             'course_id' => $tallerUnas->id,
             'teacher_id' => $teacherNavarro->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-10-31'),
+            'start_date' => $activeStart,
+            'end_date' => $activeEnd4w,
         ]);
 
-        // 8.8 Sede Puente Piedra: Excel Avanzado (Laboratorio 2)
+        // 8.8 Sede Puente Piedra: Excel Avanzado (Próximo / Programado — ideal para preinscripciones)
         $progExcelPuentePiedra = ScheduledCourse::create([
             'branch_id' => $sedePuentePiedra->id,
             'course_id' => $cursoExcel->id,
             'teacher_id' => $teacherRojas->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-10-31'),
+            'start_date' => $upcomingStart,
+            'end_date' => $upcomingEnd4w,
         ]);
 
-        // 8.9 Sede Puente Piedra: Decoración y Pastelería Fina
+        // 8.9 Sede Puente Piedra: Decoración y Pastelería Fina (Próximo / Programado)
         $progDecoracionPuentePiedra = ScheduledCourse::create([
             'branch_id' => $sedePuentePiedra->id,
             'course_id' => $cursoDecoracion->id,
             'teacher_id' => $teacherVega->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-11-15'),
+            'start_date' => $upcomingStart,
+            'end_date' => $upcomingEnd6w,
         ]);
 
-        // 8.10 Sede Comas: Taller de Panadería Artesanal y Masas Fermentadas (Domingos)
+        // 8.10 Sede Comas: Taller de Panadería Artesanal y Masas Fermentadas (Finalizado — historial)
         $progPanaderiaComas = ScheduledCourse::create([
             'branch_id' => $sedeComas->id,
             'course_id' => $tallerPanaderia->id,
             'teacher_id' => $teacherVega->id,
-            'start_date' => Carbon::parse('2026-10-01'),
-            'end_date' => Carbon::parse('2026-11-15'),
+            'start_date' => $pastStart,
+            'end_date' => $pastEnd,
         ]);
 
         // ==========================================
@@ -892,6 +904,9 @@ class DatabaseSeeder extends Seeder
         // ==========================================
         // 10. MATRÍCULAS E INSCRIPCIONES (ENROLLMENTS)
         // ==========================================
+        $enrollDate = $activeStart->copy();
+        $convalDate = $admissionDate->copy()->addDays(4);
+
         // 10.1 Diego Mendoza en Hardware (Comas) - Activo con Apoderado
         Enrollment::create([
             'scheduled_course_id' => $progHardwareComas->id,
@@ -899,7 +914,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => $scDiego->id,
             'module_id' => $moduloEnsamblaje->id,
             'guardian_id' => $userPadre->id,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
+            'enrollment_date' => $enrollDate,
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
@@ -910,7 +925,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => $scDiego->id,
             'module_id' => $moduloOfimatica->id,
             'guardian_id' => $userPadre->id,
-            'enrollment_date' => Carbon::parse('2026-03-05'),
+            'enrollment_date' => $convalDate,
             'status' => EnrollmentStatus::CONVALIDADO,
         ]);
 
@@ -921,7 +936,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => $scValeria->id,
             'module_id' => $moduloEnsamblaje->id,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
+            'enrollment_date' => $enrollDate,
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
@@ -932,7 +947,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => $scValeria->id,
             'module_id' => $moduloOfimatica->id,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-03-05'),
+            'enrollment_date' => $convalDate,
             'status' => EnrollmentStatus::CONVALIDADO,
         ]);
 
@@ -943,7 +958,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => null,
             'module_id' => $moduloOfimatica->id,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-02'),
+            'enrollment_date' => $enrollDate->copy()->addDay(),
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
@@ -954,7 +969,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => $scKevin->id,
             'module_id' => $moduloEnsamblaje->id,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
+            'enrollment_date' => $enrollDate,
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
@@ -965,7 +980,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => null,
             'module_id' => null,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-03'),
+            'enrollment_date' => $enrollDate->copy()->addDays(2),
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
@@ -976,7 +991,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => $scGabriela->id,
             'module_id' => $moduloCajero->id,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
+            'enrollment_date' => $enrollDate,
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
@@ -987,19 +1002,19 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => $scMariaElena->id,
             'module_id' => $moduloPasteleria->id,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
+            'enrollment_date' => $enrollDate,
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
-        // 10.10 Maria Elena Cordova en Decoración Pastelería (Puente Piedra) - Activo
+        // 10.10 Maria Elena Cordova en Decoración Pastelería (Puente Piedra) - Preinscrito en curso próximo
         Enrollment::create([
             'scheduled_course_id' => $progDecoracionPuentePiedra->id,
             'student_id' => $studentMariaElena->id,
             'student_career_id' => $scMariaElena->id,
             'module_id' => $moduloPasteleria->id,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-02'),
-            'status' => EnrollmentStatus::ACTIVO,
+            'enrollment_date' => $today->copy()->subDays(2),
+            'status' => EnrollmentStatus::PREINSCRITO,
         ]);
 
         // 10.11 Ana Lucía Paredes en Taller de Uñas (Puente Piedra) - Activo
@@ -1009,7 +1024,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => null,
             'module_id' => null,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
+            'enrollment_date' => $enrollDate,
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
@@ -1020,7 +1035,7 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => null,
             'module_id' => null,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
+            'enrollment_date' => $enrollDate,
             'status' => EnrollmentStatus::RETIRADO,
         ]);
 
@@ -1031,88 +1046,97 @@ class DatabaseSeeder extends Seeder
             'student_career_id' => null,
             'module_id' => null,
             'guardian_id' => $userMadre->id,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
+            'enrollment_date' => $enrollDate,
             'status' => EnrollmentStatus::ACTIVO,
         ]);
 
-        // 10.14 Jose Luis Quispe en Excel Puente Piedra - Preinscrito
+        // 10.14 Jose Luis Quispe en Excel Puente Piedra - Preinscrito con Apoderada (curso próximo)
         Enrollment::create([
             'scheduled_course_id' => $progExcelPuentePiedra->id,
             'student_id' => $studentJoseLuis->id,
             'student_career_id' => null,
             'module_id' => $moduloOfimatica->id,
             'guardian_id' => $userMadre->id,
-            'enrollment_date' => Carbon::parse('2026-10-04'),
+            'enrollment_date' => $today->copy()->subDay(),
             'status' => EnrollmentStatus::PREINSCRITO,
         ]);
 
-        // 10.15 Gabriela Santos en Panadería Artesanal Comas (Clases Domingos) - Activo
+        // 10.15 Gabriela Santos en Panadería Artesanal Comas (Curso finalizado) - Completado
         Enrollment::create([
             'scheduled_course_id' => $progPanaderiaComas->id,
             'student_id' => $studentGabriela->id,
             'student_career_id' => null,
             'module_id' => null,
             'guardian_id' => null,
-            'enrollment_date' => Carbon::parse('2026-10-01'),
-            'status' => EnrollmentStatus::ACTIVO,
+            'enrollment_date' => $pastStart,
+            'status' => EnrollmentStatus::COMPLETADO,
         ]);
 
         // ==========================================
-        // 11. REGISTRO DE ASISTENCIAS (ATTENDANCES)
+        // 11. REGISTRO DE ASISTENCIAS (ATTENDANCES — FECHAS RECIENTES <= HOY)
         // ==========================================
-        // Sesión 1: 2026-10-05 (Lunes) en Lab Comas (Hardware)
+        $session1Date = $today->copy()->subDays(5);
+        $session2Date = $today->copy()->subDays(2);
+
+        // Sesión 1 reciente en Lab Comas (Hardware)
         Attendance::create([
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentDiego->id,
-            'date' => Carbon::parse('2026-10-05'),
+            'date' => $session1Date,
             'status' => AttendanceStatus::PRESENTE,
-            'registered_at' => Carbon::parse('2026-10-05 16:05:00', 'America/Lima'),
+            'registered_at' => $session1Date->copy()->setTime(8, 5, 0),
+            'registered_by' => $userDocente1->id,
             'notes' => 'Puntual en laboratorio',
         ]);
 
         Attendance::create([
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentValeria->id,
-            'date' => Carbon::parse('2026-10-05'),
+            'date' => $session1Date,
             'status' => AttendanceStatus::PRESENTE,
-            'registered_at' => Carbon::parse('2026-10-05 16:08:00', 'America/Lima'),
+            'registered_at' => $session1Date->copy()->setTime(8, 8, 0),
+            'registered_by' => $userDocente1->id,
             'notes' => 'Puntual en laboratorio',
         ]);
 
         Attendance::create([
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentKevin->id,
-            'date' => Carbon::parse('2026-10-05'),
+            'date' => $session1Date,
             'status' => AttendanceStatus::PRESENTE,
-            'registered_at' => Carbon::parse('2026-10-05 16:04:00', 'America/Lima'),
+            'registered_at' => $session1Date->copy()->setTime(8, 4, 0),
+            'registered_by' => $userDocente1->id,
             'notes' => 'Puntual en laboratorio',
         ]);
 
-        // Sesión 2: 2026-10-07 (Miércoles)
+        // Sesión 2 reciente en Lab Comas (Hardware)
         Attendance::create([
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentDiego->id,
-            'date' => Carbon::parse('2026-10-07'),
+            'date' => $session2Date,
             'status' => AttendanceStatus::JUSTIFICADO,
+            'registered_by' => $userDocente1->id,
             'notes' => 'Falta justificada por apoderado',
         ]);
 
         Attendance::create([
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentValeria->id,
-            'date' => Carbon::parse('2026-10-07'),
+            'date' => $session2Date,
             'status' => AttendanceStatus::PRESENTE,
-            'registered_at' => Carbon::parse('2026-10-07 16:02:00', 'America/Lima'),
+            'registered_at' => $session2Date->copy()->setTime(8, 2, 0),
+            'registered_by' => $userDocente1->id,
             'notes' => 'Práctica destacada',
         ]);
 
         Attendance::create([
             'scheduled_course_id' => $progHardwareComas->id,
             'student_id' => $studentKevin->id,
-            'date' => Carbon::parse('2026-10-07'),
-            'status' => AttendanceStatus::PRESENTE,
-            'registered_at' => Carbon::parse('2026-10-07 16:06:00', 'America/Lima'),
-            'notes' => 'Asistencia conforme',
+            'date' => $session2Date,
+            'status' => AttendanceStatus::TARDANZA,
+            'registered_at' => $session2Date->copy()->setTime(8, 22, 0),
+            'registered_by' => $userDocente1->id,
+            'notes' => 'Ingreso con tardanza',
         ]);
     }
 }
