@@ -18,32 +18,26 @@ RUN composer install \
     --no-scripts
 
 # ==============================================================================
-# Stage 2: Imagen final liviana API-only (PHP-FPM 8.4 + PostgreSQL)
-# Alineada a docker-compose.yml (WORKDIR /var/www, puerto 9000)
+# Stage 2: Imagen final única API-only con FrankenPHP (PHP 8.4 + Caddy embebido)
+# Sirve la API REST en :80 sin Nginx interno, PHP-FPM ni volumen compartido app_code
 # ==============================================================================
-FROM php:8.4-fpm-bookworm AS app
+FROM dunglas/frankenphp:1-php8.4-bookworm AS app
 
 WORKDIR /var/www
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        libpq-dev \
-        libicu-dev \
-        libzip-dev \
-        libonig-dev \
-    && docker-php-ext-install -j"$(nproc)" \
-        pdo_pgsql \
-        pgsql \
-        mbstring \
-        bcmath \
-        intl \
-        zip \
-        exif \
-        pcntl \
-        opcache \
-    && rm -rf /var/lib/apt/lists/*
+RUN install-php-extensions \
+    pdo_pgsql \
+    pgsql \
+    intl \
+    zip \
+    bcmath \
+    exif \
+    pcntl \
+    opcache
 
 # Configuración PHP + OPcache de producción (zona horaria institucional America/Lima)
-RUN { \
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && { \
         echo "date.timezone=America/Lima"; \
         echo "memory_limit=256M"; \
         echo "upload_max_filesize=10M"; \
@@ -54,12 +48,14 @@ RUN { \
         echo "opcache.memory_consumption=128"; \
         echo "opcache.interned_strings_buffer=16"; \
         echo "opcache.max_accelerated_files=10000"; \
-    } > /usr/local/etc/php/conf.d/99-iisep-production.ini
+    } > "$PHP_INI_DIR/conf.d/99-iisep-production.ini"
 
+COPY docker/frankenphp/Caddyfile /etc/caddy/Caddyfile
 COPY . /var/www
 COPY --from=vendor /app/vendor /var/www/vendor
 
-RUN mkdir -p \
+RUN rm -rf /var/www/docker \
+    && mkdir -p \
         /var/www/storage/app/public \
         /var/www/storage/framework/cache/data \
         /var/www/storage/framework/sessions \
@@ -70,6 +66,6 @@ RUN mkdir -p \
     && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache \
     && chmod -R ug+rwx /var/www/storage /var/www/bootstrap/cache
 
-EXPOSE 9000
+EXPOSE 80
 
-CMD ["php-fpm"]
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
