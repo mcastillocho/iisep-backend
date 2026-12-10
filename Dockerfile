@@ -56,6 +56,7 @@ COPY --from=vendor /app/vendor /var/www/vendor
 
 RUN rm -rf /var/www/docker \
     && mkdir -p \
+        /var/www/resources/views \
         /var/www/storage/app/public \
         /var/www/storage/framework/cache/data \
         /var/www/storage/framework/sessions \
