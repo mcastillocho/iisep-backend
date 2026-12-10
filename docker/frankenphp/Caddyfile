@@ -1,0 +1,18 @@
+{
+    auto_https off
+    frankenphp
+    servers {
+        trusted_proxies static private_ranges
+    }
+}
+
+:80 {
+    root * /var/www/public
+    encode zstd br gzip
+
+    # Denegar acceso a archivos ocultos (.env, .git, etc.)
+    @hidden path /.*
+    respond @hidden 404
+
+    php_server
+}
