@@ -52,7 +52,7 @@ graph TD
 
 ## 3. Matriz Real de Permisos del Panel Administrativo (`/api/admin/*`)
 
-El acceso a `/admin/*` (shells Web) y `/api/admin/*` requiere un registro activo en `staff`.
+El acceso a `/api/admin/*` requiere un registro activo en `staff`.
 
 | Módulo / Acción | `recep` (1) | `secre` (2) | `coord` (3) | `admin` (4) |
 | :--- | :---: | :---: | :---: | :---: |

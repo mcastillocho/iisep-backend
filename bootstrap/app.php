@@ -1,11 +1,9 @@
 <?php
 
 use App\Http\Middleware\ForceJsonResponse;
-use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -19,11 +17,6 @@ return Application::configure(basePath: dirname(__DIR__))
         // Confía en las cabeceras X-Forwarded-* del proxy reverso (Cloudflare -> Nginx Docker -> PHP-FPM)
         // para preservar HTTPS y la IP real del cliente en RateLimiter/throttle.
         $middleware->trustProxies(at: '*');
-
-        $middleware->web(append: [
-            HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
-        ]);
 
         // Sanctum híbrido: cookies HttpOnly + CSRF para SPA en SANCTUM_STATEFUL_DOMAINS,
         // y autenticación stateless por Authorization: Bearer <token> para apps móviles o clientes externos.

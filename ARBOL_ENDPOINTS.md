@@ -4,28 +4,15 @@
 
 ---
 
-## 1. Rutas Web / Shells Inertia (`routes/web.php`)
+## 1. Rutas Raíz y Salud (`routes/web.php`)
 
-Todas las vistas administrativas son **shells livianos de Inertia** (`AdminPageController`): validan `auth + staff` (y alcance de sede en `/admin/sedes/{branch}`) y **no consultan ni envían catálogos de BD**. Todos los datos y mutaciones pasan exclusivamente por `/api/*`.
+Este repositorio opera en modo **backend API puro** (sin vistas Inertia/Vue). Todas las operaciones funcionales pasan exclusivamente por `/api/*`.
 
 ```text
-🌐 WEB SHELLS (routes/web.php)
+🌐 RUTAS BASE (routes/web.php)
 │
-├── 📁 / (Público y Salud)
-│   ├── GET  /up                                     🟢 [Público] Healthcheck nativo de Laravel (Docker/Nginx).
-│   └── GET  /                                       🟢 [Público] Landing pública (Welcome.vue, consume `GET /api/catalogo`; enlace `/admin` visible solo para staff).
-│
-├── 📁 /login (Shell de Autenticación — AuthenticatedSessionController@create)
-│   └── GET  /login                                  🟢 [guest] Renderiza el shell Inertia `Auth/Login` (consume `POST /api/auth/login`; sin credenciales demo).
-│
-└── 📁 /admin/* (Shells Inertia — AdminPageController — [auth + Staff])
-    ├── GET  /admin                                  🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Index` (consume `/api/admin/kpi` y `/api/admin/sedes`).
-    ├── GET  /admin/sedes                            🟢 [auth + Staff] Admin renderiza `Admin/SedesAulas` (`branchId: null`); personal de sede redirige a `/admin/sedes/{branch}`.
-    ├── GET  /admin/sedes/{branch}                   🟢 [auth + Admin o Staff de esa sede] Renderiza `Admin/SedesAulas` (`branchId`, `initialEditing` según `?edit=1`). `403` otra sede.
-    ├── GET  /admin/oferta-academica                 🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/OfertaAcademica` (carga en 1 llamada vía `/api/admin/oferta-academica/contexto` y muta en `/carreras`, `/modulos`, `/talleres`).
-    ├── GET  /admin/matriculas                       🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Matriculas` (`initialTab: 'inscripciones' | 'aperturas'` vía `?tab=aperturas`; carga contexto vía `/api/admin/matriculas/contexto`).
-    ├── GET  /admin/alumnos                          🟢 [auth + Staff (Nivel 1–4)] Alias de `Admin/Matriculas`.
-    └── GET  /admin/asistencias                      🟢 [auth + Staff (Nivel 1–4)] Renderiza `Admin/Asistencias` (consume `/api/admin/sedes` y `/api/admin/asistencias/*`).
+├── GET  /up                                     🟢 [Público] Healthcheck nativo de Laravel (Docker/Nginx).
+└── GET  /                                       🟢 [Público] Estado JSON básico del servicio (`{ name, status: "ok" }`).
 ```
 
 ---

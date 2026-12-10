@@ -16,12 +16,8 @@
 .env.*
 !.env.example
 
-# Dependencias y artefactos generados (se compilan dentro del Dockerfile)
+# Dependencias y caché generados (se instalan dentro del Dockerfile)
 vendor
-node_modules
-public/build
-public/hot
-bootstrap/ssr
 bootstrap/cache/*.php
 
 # Archivos temporales, caché y logs locales

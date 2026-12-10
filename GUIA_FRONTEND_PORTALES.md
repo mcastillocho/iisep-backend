@@ -40,7 +40,7 @@ Al iniciar sesión (`POST /api/auth/login`) o consultar el perfil (`GET /api/per
 - `roles.includes('guardian')` → mostrar acceso al **Portal Apoderado** (usa `/api/apoderado/*`).
 
 > **Autenticación Sanctum (híbrida):**
-> - **Modo Web / SPA (mismo dominio o subdominio en `SANCTUM_STATEFUL_DOMAINS`):** enviar `POST /api/auth/login` con `{ login, password, remember? }` (sin `device_name`). Si la SPA corre en otro puerto/subdominio, primero llamar a `GET /sanctum/csrf-cookie` con `credentials: 'include'`. En este repo, `resources/js/lib/api.ts` ya gestiona `Accept: application/json` y `X-XSRF-TOKEN`.
+> - **Modo Web / SPA (mismo dominio o subdominio en `SANCTUM_STATEFUL_DOMAINS`):** primero llamar a `GET /sanctum/csrf-cookie` con `credentials: 'include'`, luego enviar `POST /api/auth/login` con `{ login, password, remember? }` (sin `device_name`) incluyendo las cabeceras `Accept: application/json` y `X-XSRF-TOKEN`.
 > - **Modo Token Bearer (app móvil, Postman o frontend en dominio distinto):** enviar `POST /api/auth/login` con `{ login, password, device_name: "mi-app-web" }`. La respuesta incluirá `token` y `token_type: "Bearer"`. En cada petición posterior enviar `Authorization: Bearer <token>` (sin cookies ni CSRF). `POST /api/auth/logout` revoca únicamente el token de ese dispositivo.
 
 ---
