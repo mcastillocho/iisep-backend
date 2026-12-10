@@ -123,7 +123,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Sesión cerrada correctamente.',
-            'redirect_to' => route('home', [], false),
+            'redirect_to' => '/',
         ]);
     }
 
@@ -154,8 +154,6 @@ class AuthController extends Controller
 
     private function resolveRedirectTo(User $user): string
     {
-        return $user->staff !== null
-            ? route('admin', [], false)
-            : route('home', [], false);
+        return $user->staff !== null ? '/admin' : '/';
     }
 }

@@ -18,42 +18,7 @@ RUN composer install \
     --no-scripts
 
 # ==============================================================================
-# Stage 2: Base Node 24 (binarios glibc compatibles con Tailwind v4 / Vite 8)
-# ==============================================================================
-FROM node:24-bookworm-slim AS node-base
-
-# ==============================================================================
-# Stage 3: Compilación de Frontend (Vite + Wayfinder requiere PHP + vendor + Node)
-# ==============================================================================
-FROM php:8.4-cli-bookworm AS assets
-
-WORKDIR /app
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        libpq-dev \
-        libicu-dev \
-        libzip-dev \
-        unzip \
-    && docker-php-ext-install -j"$(nproc)" pdo_pgsql intl zip \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
-COPY --from=node-base /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
-
-COPY package.json package-lock.json ./
-RUN npm ci
-
-COPY . .
-COPY --from=vendor /app/vendor ./vendor
-
-RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
-    && APP_ENV=production php artisan package:discover --ansi \
-    && APP_ENV=production npm run build
-
-# ==============================================================================
-# Stage 4: Imagen final liviana de producción (PHP-FPM 8.4 + PostgreSQL)
+# Stage 2: Imagen final liviana API-only (PHP-FPM 8.4 + PostgreSQL)
 # Alineada a docker-compose.yml (WORKDIR /var/www, puerto 9000)
 # ==============================================================================
 FROM php:8.4-fpm-bookworm AS app
@@ -93,7 +58,6 @@ RUN { \
 
 COPY . /var/www
 COPY --from=vendor /app/vendor /var/www/vendor
-COPY --from=assets /app/public/build /var/www/public/build
 
 RUN mkdir -p \
         /var/www/storage/app/public \
